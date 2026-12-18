@@ -44,6 +44,7 @@ from mimem.lint import lint_all as run_lint_all
 from mimem.lint import lint_script as run_lint_script
 from mimem.llm import Cached, Client, FixtureClient, NullClient
 from mimem.llm.cost import BudgetExceededError
+from mimem.llm.providers import PROVIDERS
 from mimem.pipeline import build_all
 from mimem.plan import plan as run_plan
 from mimem.render import narrate as run_narrate
@@ -55,6 +56,9 @@ from mimem.speak import speech_chunks as run_speech_chunks
 from mimem.speak import synthesize as run_synthesize
 from mimem.triage import drop_report
 from mimem.triage import triage as run_triage
+
+#: ``--budget`` is dollars everywhere except ``--provider claude-code``, where there are none.
+BUDGET_HELP = "hard cap in US dollars (a number of calls with --provider claude-code)"
 
 app = typer.Typer(
     name="mimem",
@@ -403,7 +407,7 @@ def elaborate(
     base_url: Annotated[
         str | None, typer.Option("--base-url", help="for --provider openai/local")
     ] = None,
-    budget: Annotated[float | None, typer.Option("--budget", help="hard cap in US dollars")] = None,
+    budget: Annotated[float | None, typer.Option("--budget", help=BUDGET_HELP)] = None,
     no_cache: Annotated[bool, typer.Option("--no-cache")] = False,
 ) -> None:
     """Stage 6: glosses, concrete anchors, why-explanations and analogies.
@@ -567,7 +571,7 @@ def build(
     live: Annotated[
         bool, typer.Option("--llm/--local", help="call a model for stage 6, or skip it")
     ] = False,
-    budget: Annotated[float | None, typer.Option("--budget", help="hard cap in US dollars")] = None,
+    budget: Annotated[float | None, typer.Option("--budget", help=BUDGET_HELP)] = None,
     provider: Annotated[
         str, typer.Option("--provider", help=f"with --llm: {', '.join(PROVIDERS)}")
     ] = "anthropic",
@@ -830,7 +834,7 @@ def compare_paths(
     base_url: Annotated[str | None, typer.Option("--base-url")] = None,
     profile_name: Annotated[str, typer.Option("--profile", "-p")] = "study",
     listener_file: Annotated[Path | None, typer.Option("--listener")] = None,
-    budget: Annotated[float | None, typer.Option("--budget", help="hard cap in US dollars")] = None,
+    budget: Annotated[float | None, typer.Option("--budget", help=BUDGET_HELP)] = None,
     as_json_output: Annotated[bool, typer.Option("--json", help="print the comparison as JSON")] = (
         False
     ),
@@ -904,7 +908,7 @@ def record(
     base_url: Annotated[str | None, typer.Option("--base-url")] = None,
     profile_name: Annotated[str, typer.Option("--profile", "-p")] = "study",
     listener_file: Annotated[Path | None, typer.Option("--listener")] = None,
-    budget: Annotated[float | None, typer.Option("--budget", help="hard cap in US dollars")] = None,
+    budget: Annotated[float | None, typer.Option("--budget", help=BUDGET_HELP)] = None,
 ) -> None:
     """Run stage 6 against a live model once, and keep every answer as a fixture.
 
@@ -987,6 +991,7 @@ def doctor(
         State.CONFIGURED: "cyan",
         State.MISSING_KEY: "yellow",
         State.NOT_INSTALLED: "yellow",
+        State.NOT_LOGGED_IN: "yellow",
         State.UNREACHABLE: "red",
         State.NO_CREDIT: "yellow",
         State.FAILED: "red",
@@ -1156,42 +1161,15 @@ def _load_or_build_registry(
     return build_registry(doc, listener)
 
 
-#: What ``--provider`` takes. Four names, three implementations: ``openai`` and ``local`` are
-#: the same adapter with different defaults, because the difference between a hosted server and
-#: one on your laptop is a base URL.
-PROVIDERS = ("anthropic", "openai", "local")
-
-
 def _live_client(provider: str, model: str | None, base_url: str | None) -> Client:
-    """The one transport that can cost money, chosen explicitly."""
-    if provider == "anthropic":
-        from mimem.llm import DEFAULT_MODEL, AnthropicClient
+    """The transport that can cost money, chosen explicitly (see :mod:`mimem.llm.providers`)."""
+    from mimem.llm.providers import ProviderError, make_live_client
 
-        return AnthropicClient(model=model or DEFAULT_MODEL)
-
-    from mimem.llm.openai import LOCAL_BASE_URLS, OpenAICompatibleClient
-
-    if provider == "openai":
-        client = OpenAICompatibleClient(model=model or "gpt-4o-mini")
-        if base_url:
-            client.base_url = base_url.rstrip("/")
-        return client
-
-    if provider == "local":
-        from mimem.llm.reach import port_open
-
-        # Find the server the user has already started rather than asking them which one it
-        # is: `mimem doctor` reports the same set, so the two agree about what "local" means.
-        url = base_url or next((u for u in LOCAL_BASE_URLS.values() if port_open(u)), None)
-        if url is None:
-            _fail(
-                "no local model server is listening. Start one (`ollama serve`), or pass "
-                "--base-url. `mimem doctor` lists the ports that were checked."
-            )
-        return OpenAICompatibleClient(base_url=str(url), model=model or "llama3.2")
-
-    _fail(f"unknown provider {provider!r}; available: {', '.join(PROVIDERS)}")
-    raise AssertionError("unreachable")  # pragma: no cover - _fail exits
+    try:
+        return make_live_client(provider, model, base_url)
+    except ProviderError as exc:
+        _fail(str(exc))
+        raise AssertionError("unreachable") from exc  # pragma: no cover - _fail exits
 
 
 def _make_client(

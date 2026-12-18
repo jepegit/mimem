@@ -45,7 +45,7 @@ from mimem.ir import (
 from mimem.llm import tasks
 from mimem.llm.cache import CacheStats
 from mimem.llm.client import Client, LLMRefusedError, LLMUnavailableError, NullClient, Request
-from mimem.llm.cost import BudgetExceededError, Ledger, Plan, estimate
+from mimem.llm.cost import BudgetExceededError, Ledger, Plan, budget_unit
 from mimem.llm.schemas import AnalogyOut, AnchorOut, FigureOut, GlossOut, SplitOut, WhyOut
 
 # The supporting-sentence index is shared between stage 6 and stage 7. It lives with the
@@ -262,7 +262,7 @@ def elaborate(
     hang, which is how it was first reported.
     """
     client = client or NullClient()
-    report = ElaborationReport(ledger=Ledger(cap=budget))
+    report = ElaborationReport(ledger=Ledger(cap=budget, unit=budget_unit(client)))
 
     # With no provider at all, every task is `off` rather than "attempt, fail, fall back". The
     # old behaviour produced one degradation per task saying the same thing forty times, which
@@ -444,7 +444,7 @@ def _describe_figures(
         report._count(report.attempted, "figure")
         label = f"figure {task.number}" if task.number else "a figure"
         try:
-            report.ledger.check(estimate(request))
+            report.ledger.check(report.ledger.upcoming(request))
             response = client.complete(request)
         except BudgetExceededError:
             raise
@@ -452,7 +452,7 @@ def _describe_figures(
             report.degraded.append(Degradation("figure", label, str(exc), "the caption alone"))
             continue
 
-        report.ledger.record(response)
+        report.ledger.record(response, "figure")
         out = response.data
         if not isinstance(out, FigureOut):  # pragma: no cover - the schema guarantees this
             continue
@@ -522,7 +522,7 @@ def _run(
 
     report._count(report.attempted, request.task)
     try:
-        report.ledger.check(estimate(request))
+        report.ledger.check(report.ledger.upcoming(request))
         response = client.complete(request)
     except BudgetExceededError:
         raise
@@ -532,7 +532,7 @@ def _run(
             report._count(report.deterministic, request.task)
         return
 
-    report.ledger.record(response)
+    report.ledger.record(response, request.task)
     findings = (
         inspect(response.data, source)
         if inspect is not None

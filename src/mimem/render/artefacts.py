@@ -397,5 +397,9 @@ def _elaboration_manifest(report: object) -> dict[str, Any]:
             "dollars": round(getattr(ledger, "spent", 0.0), 6),
             "calls": getattr(ledger, "calls", 0),
             "cached_reads": getattr(ledger, "cached_reads", 0),
+            # What --budget was counting. "calls" means a subscription provider: there is no
+            # dollar figure, and `by_task` is the account of what the run used.
+            "unit": getattr(ledger, "unit", "dollars"),
+            "by_task": dict(getattr(ledger, "by_task", {}) or {}),
         },
     }

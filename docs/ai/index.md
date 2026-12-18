@@ -45,11 +45,12 @@ tools
 `mimem doctor --live` sends one tiny structured request to each configured provider, because
 *the key is set* and *the key works* are different claims.
 
-## Four ways in, in the order most people should try them
+## Five ways in, in the order most people should try them
 
 | | Needs | Cost | Page |
 |---|---|---|---|
 | **The assistant** | Claude Desktop, Cursor, or any MCP host | nothing | [Without a key](no-key.md) |
+| **Your Claude subscription** | the `claude` CLI, logged in | your plan's usage | [Claude subscription](claude-code.md) |
 | **A local model** | Ollama or similar, a few GB of disk | nothing | [Local models](local.md) |
 | **An API** | a key | cents per paper | [Hosted APIs](api.md) |
 | **Nothing at all** | — | nothing | [Without a key](no-key.md) |
@@ -142,7 +143,7 @@ a paid run less for the same money, silently. It is offered, not assumed.
 ## Cost, briefly
 
 `--dry-run` prints the planned calls and an estimate without making any. `--budget 2.00` stops
-the run rather than surprising you. Both work with every provider.
+the run rather than surprising you. Both work with every provider. With `--provider claude-code` the budget counts calls, not dollars.
 
 A model is called at most a few dozen times per paper — once per concept that earns an
 elaboration, once per figure, once per verification — and the source document is sent as a

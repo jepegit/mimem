@@ -23,13 +23,13 @@ uv run mimem build paper.pdf --out out/paper --listener listener.yaml
 | `--profile`, `-p` | `skim`, `study` (default) or `drill`. |
 | `--listener` | Your `listener.yaml`. The single biggest quality lever. |
 | `--llm` / `--local` | Call a model for stage 6, or skip it. Default `--local`. |
-| `--provider` | With `--llm`: `anthropic` (default), `openai` or `local`. |
+| `--provider` | With `--llm`: `anthropic` (default), `openai`, `local` or `claude-code` ([your subscription](../ai/claude-code.md)). |
 | `--base-url` | For `--provider openai` or `local`; any compatible server. |
 | `--speak` | Also synthesise audio, with the named engine. |
 | `--voice` | The engine's own voice name. |
 | `--format` | With `--speak`: `wav` (default) or `mp3`, if `ffmpeg` is installed. |
 | `--fixtures` | Replay recorded elaborations from a directory instead of calling anything. |
-| `--budget` | Hard cap in US dollars, checked before each call. |
+| `--budget` | Hard cap in US dollars, checked before each call (a number of calls with `--provider claude-code`). |
 
 Writes `audio.md`, `study.md`, `cards.json`, `manifest.json`, plus `doc.ir.json`,
 `registry.json`, `script.json` and `drop-report.md` so that every intermediate stage is on disk.
@@ -111,11 +111,11 @@ Stage 6. `--dry-run` prints the planned calls and an estimate without making any
 | Option | |
 |---|---|
 | `--llm` / `--local` | Call a model, or run deterministic-only. Default `--local`. |
-| `--provider` | `anthropic` (default), `openai` or `local`. |
+| `--provider` | `anthropic` (default), `openai`, `local` or `claude-code` ([your subscription](../ai/claude-code.md)). |
 | `--base-url` | For `--provider openai` or `local`. |
 | `--dry-run` | Print the calls and the estimate, make none. |
 | `--fixtures` | Replay recorded answers from a directory. |
-| `--budget` | Hard cap in dollars. |
+| `--budget` | Hard cap in US dollars, checked before each call (a number of calls with `--provider claude-code`). |
 | `--model` | Override the model. |
 | `--no-cache` | Skip the content-addressed cache. |
 
@@ -251,7 +251,7 @@ deterministic build is the control; the difference is what the model was worth.
 | `--out` / `-o` | Where both builds go. Default `out/compare`. |
 | `--fixtures` | Compare against a recorded run, so the comparison is free. |
 | `--provider`, `--model`, `--base-url` | As for `build`. |
-| `--budget` | Hard cap in US dollars. |
+| `--budget` | Hard cap in US dollars, checked before each call (a number of calls with `--provider claude-code`). |
 | `--json` | Print the comparison as JSON. |
 
 Writes `<out>/local/` and `<out>/with-model/`, so both programmes are there to read.
@@ -294,7 +294,7 @@ is free and identical for ever after.
 | `--out` / `-o` | Where the fixtures go. Default `fixtures/`. |
 | `--provider` | `anthropic`, `openai` or `local`. |
 | `--model`, `--base-url` | As for `build`. |
-| `--budget` | Hard cap in US dollars. |
+| `--budget` | Hard cap in US dollars, checked before each call (a number of calls with `--provider claude-code`). |
 
 **This is the one command that always bills**, which is why it is separate from `build` rather
 than a flag on it.

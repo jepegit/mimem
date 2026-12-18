@@ -32,6 +32,7 @@ from mimem.assistant.workspace import Workspace, slugify
 from mimem.config import Expertise, Listener, Settings, load_listener, load_profile
 from mimem.elaborate import plan_requests
 from mimem.llm import Cached, Client
+from mimem.llm.cost import BudgetExceededError
 from mimem.llm.providers import make_live_client
 from mimem.pipeline import BuildResult, build_all
 from mimem.speak import EngineOptions, create, speak_programme
@@ -269,6 +270,14 @@ class JobRunner:
         self.store.save(job)
         try:
             self._build(job)
+        except BudgetExceededError as exc:
+            # Stage 6 stops the whole build at the cap rather than degrading -- the CLI's
+            # `--budget` behaves the same way -- so say which knob to turn.
+            job.status = "failed"
+            job.error = (
+                f"the Claude call cap was reached ({exc}). Upload again with a higher "
+                "“Most Claude calls”, or with AI off."
+            )
         except Exception as exc:
             log.exception("build %s failed", job.id)
             job.status = "failed"

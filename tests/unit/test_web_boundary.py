@@ -27,6 +27,7 @@ ALLOWED = {
     "mimem.assistant.workspace": "the programmes directory layout and slugify",
     "mimem.config": "profiles, listener, settings",
     "mimem.llm": "the Cached client wrapper, as the CLI wraps its clients",
+    "mimem.llm.cost": "BudgetExceededError, which `mimem build --budget` also reports",
     "mimem.llm.providers": "make_live_client, shared with the CLI",
     "mimem.llm.reach": "doctor's checks, for the settings page",
     "mimem.llm.claude_code": "status(), public so the app can grey out AI with the reason",

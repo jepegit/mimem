@@ -197,6 +197,56 @@ def test_the_library_survives_a_new_app_on_the_same_data(data_dir: Path, built: 
     assert "Interphase repair" in page
 
 
+class _UsageLimited:
+    """A Claude that is logged in and refuses every call, as when the plan's limit is reached."""
+
+    def complete(self, request: object) -> object:
+        from mimem.llm.client import LLMUnavailableError
+
+        raise LLMUnavailableError("usage limit reached")
+
+
+def test_ai_on_uses_claude_code_and_lists_degraded_tasks(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Check 7's shape without a login: the provider is recorded and every fallback is shown."""
+    from mimem.llm.reach import Check, State
+    from mimem.web import jobs
+
+    asked: list[str] = []
+
+    def fake_client(provider: str, *args: object) -> _UsageLimited:
+        asked.append(provider)
+        return _UsageLimited()
+
+    monkeypatch.setattr(jobs, "make_live_client", fake_client)
+    ready = Check("text generation", "claude-code", State.CONFIGURED, "logged in")
+    c = client(tmp_path, claude_status=lambda: ready)
+    job_id = build(c, ai="on", budget="40")
+
+    assert asked == ["claude-code"]
+    job = JobStore(tmp_path).load(job_id)
+    assert job.status == "done", job.error
+    assert job.provider == "claude-code"
+    assert job.stage("elaborate") == "done"
+    manifest = json.loads((tmp_path / "programmes" / job_id / "manifest.json").read_text("utf-8"))
+    assert manifest["elaboration"]["degraded"], "every refused task is recorded"
+    page = c.get(f"/programmes/{job_id}").text
+    assert 'id="degraded"' in page and "usage limit reached" in page
+
+
+def test_ai_asked_for_while_claude_is_unavailable_runs_locally_and_says_why(
+    tmp_path: Path,
+) -> None:
+    c = client(tmp_path)
+    job_id = build(c, ai="on")
+    job = JobStore(tmp_path).load(job_id)
+    assert job.status == "done"
+    assert job.provider is None
+    assert job.ai_off_reason and "unavailable" in job.ai_off_reason
+    assert job.ai_skipped, "the tasks a model would have done are listed"
+
+
 def test_a_build_interrupted_by_a_restart_is_marked_failed(tmp_path: Path) -> None:
     store = JobStore(tmp_path)
     job = store.create("paper.md", b"# A paper\n\nSome text.\n", JobOptions())

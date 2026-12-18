@@ -1056,9 +1056,14 @@ def serve(
 
         from mimem.web import WebSettings, create_app
     except ImportError as exc:
+        from rich.markup import escape
+
+        # Escaped: rich reads "[web]" as a style tag and printed `pip install "mimem"`.
         _fail(
-            f"the web app needs the `web` extra ({exc.name or exc} is missing). Install it with "
-            '`uv sync --extra web` or `pip install "mimem[web]"`.'
+            escape(
+                f"the web app needs the `web` extra ({exc.name or exc} is missing). Install it "
+                'with `uv sync --extra web` or `pip install "mimem[web]"`.'
+            )
         )
         return
 

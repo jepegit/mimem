@@ -1,0 +1,139 @@
+---
+icon: lucide/app-window
+---
+
+# Run the app
+
+The app is mimem in a browser: upload a paper, download a script you can give to any
+text-to-speech app, play the narrated programme in the page, and come back later to be quizzed on
+it. It runs on your own machine, needs no API key, and uses Claude only through the Claude Code
+CLI on your own subscription — and works without Claude too.
+
+## With Docker
+
+*This route is added with the Docker image; until then use `uv` below.*
+
+## With `uv`
+
+You need the repository and [uv](https://docs.astral.sh/uv/) ([getting it running](install.md)
+covers both). Then, from the repository folder:
+
+```bash
+uv sync --extra web --extra epub
+uv run mimem serve
+```
+
+Open <http://127.0.0.1:8000>. Stop the app with ++ctrl+c++.
+
+**Check it works:** <http://127.0.0.1:8000/health> answers `{"status":"ok",...}`.
+
+Your programmes and review answers are kept in `./mimem-data` (or wherever `MIMEM_DATA` points),
+so they are still there after you stop and restart the app.
+
+| Setting | What it does | Default |
+| --- | --- | --- |
+| `--port` | Port to listen on | `8000` |
+| `--host` | Address to listen on. Keep `127.0.0.1` unless you know why: the app has no login, and anyone who can reach it can use your Claude plan. | `127.0.0.1` |
+| `--data` or `MIMEM_DATA` | Where programmes and review answers live | `./mimem-data` |
+| `MIMEM_ENGINE` | Speech engine: `piper`, or `silent` for correctly timed silence | `piper` if installed, else `silent` |
+| `MIMEM_PIPER_VOICE` | Path to a Piper voice (`.onnx`) | none |
+
+For example, on macOS or Linux:
+
+```bash
+MIMEM_PIPER_VOICE=~/voices/en_US-lessac-medium.onnx uv run mimem serve --port 8080
+```
+
+On Windows PowerShell:
+
+```powershell
+$env:MIMEM_PIPER_VOICE = "C:\voices\en_US-lessac-medium.onnx"; uv run mimem serve
+```
+
+**AI uses your Claude login.** If `claude` is installed and logged in on this machine
+([set it up](../ai/claude-code.md)), the upload page offers "AI on". If not, it says why and what
+to type. You never need an API key; the app removes `ANTHROPIC_API_KEY` from Claude's environment
+so a key cannot be billed by accident.
+
+## A tour of the pages
+
+**Upload** (`/`). Choose a PDF, EPUB, Markdown or text file of up to 50 MB. Anything else is
+refused with the reason. Pick a profile (`skim`, `study` or `drill` — [what they
+change](tuning.md)), say how familiar the field is and which terms you already know, and choose
+AI on or off. "AI on" is greyed out, with the reason and the fix, when Claude is not available.
+With AI on, "Most Claude calls" caps how much of your plan one build may use. The page also shows
+which speech engine will make the audio.
+
+**Job** (`/jobs/…`). Builds run one at a time. The page lists the nine stages — ingest, clean,
+triage, concepts, verbalize, elaborate, plan, render, lint — and ticks each one as it finishes,
+then *speak* for the audio. *Elaborate* shows as *skipped* when AI is off. When the build ends, a
+link takes you to the result. If it failed, the reason is shown here.
+
+**Result** (`/programmes/…`):
+
+- **Listen**: the programme in an audio player, with a chapter list. Selecting a chapter jumps
+  the player to it.
+- **Download**: `audio.txt` is the one to give an outside text-to-speech app (plain paragraphs,
+  no markup, no digits). `audio.md` is mimem's own script, `study.md` the written companion,
+  `cards.json` the questions, the MP3, and a zip of everything. [What each file
+  is](../reference/artefacts.md).
+- **Lint**: the number of errors and warnings. A build with errors is marked *failed* and not
+  synthesised; warnings are normal and mean "this sentence is long".
+- **What was cut, and why**: anything the time budget removed, and the triage report of what was
+  left out of the source, with the rule for each.
+- **AI was off**: when the build ran without Claude, a banner says so, why, how to turn it on,
+  and which tasks a model would have done.
+- **Inspect ingestion**: open it to see what mimem actually read — the outline, block counts and
+  any warnings. If a section is missing from the programme, look here first.
+- **The script**: every line of the narration. Select a line to see which design rules produced
+  it and the source sentence behind it.
+
+**Library** (`/library`). Every programme in the data directory, newest first, with its status,
+length and lint result.
+
+**Study** (`/study`). One question at a time from all your programmes: due cards first, then a
+few new ones. Answer in your head, reveal the answer, then say whether you had it. A right answer
+pushes the card further out; a wrong one brings it back tomorrow. The top of the page shows your
+totals, accuracy and what is due today. Answers are kept in `reviews.jsonl` in the data
+directory — the same log the [assistant](assistant.md) uses.
+
+**Settings** (`/settings`). The same checks as `mimem doctor`: Claude, Piper and ffmpeg, each with
+the exact fix if it is missing, plus the engine, voice and data directory in use.
+
+## Troubleshooting
+
+**"AI on" is greyed out.** The reason is printed under it. The usual ones:
+
+| Reason | Fix |
+| --- | --- |
+| the `claude` command is not on PATH | `npm install -g @anthropic-ai/claude-code`, then restart the app |
+| installed, but not logged in | `claude auth login`, then reload the page (the status is re-checked every 30 seconds) |
+
+Builds still work with AI off: you get the complete programme without the explanations and
+analogies Claude would add, and the result page says which tasks were skipped. If Claude refuses
+or is unreachable part way through a build with AI on (a usage limit, an expired login), the
+affected tasks fall back to the local versions and the result page lists each one from the
+manifest. Reaching the "Most Claude calls" cap stops the build instead, as `--budget` does on the
+command line; the job page says so, and you can upload again with a higher cap or AI off. [More
+on Claude problems](../ai/claude-code.md#when-it-fails).
+
+**The audio is silent.** The engine is `silent`, which happens when Piper is not installed. The
+programme still has its true length and chapters, so the player works — there is just no voice.
+Install [Piper](https://github.com/rhasspy/piper), download a voice (an `.onnx` file and its
+`.json`), and restart with `MIMEM_PIPER_VOICE` pointing at the `.onnx` file. The Settings page
+shows whether Piper and the voice file were found.
+
+**"piper failed" on the result page.** Usually the voice file is missing or wrong. Check
+`MIMEM_PIPER_VOICE` on the Settings page. The scripts and downloads are fine either way; only the
+audio is missing.
+
+**There is a WAV but no MP3.** ffmpeg is not installed. The player uses the WAV instead. Install
+ffmpeg for files a quarter of the size.
+
+**A build says "the server stopped while this build was running".** The app was stopped during a
+build. Builds cannot resume half way; upload the file again.
+
+**"was refused".** Only `.pdf`, `.epub`, `.md`, `.markdown` and `.txt` files up to 50 MB are
+accepted. EPUB also needs `--extra epub` in the `uv sync` command above.
+
+**"the web app needs the `web` extra".** Run `uv sync --extra web` and try again.

@@ -275,6 +275,26 @@ Without `--live` it reads configuration only and makes no network call, so it is
 instant. With it, it proves the credentials work rather than merely existing. See [Using a
 model](../ai/index.md).
 
+## `serve`
+
+```bash
+uv sync --extra web          # once: the web app is an optional extra
+uv run mimem serve
+```
+
+Runs the web app at <http://127.0.0.1:8000>: upload a document, watch the stages run, download
+`audio.txt` for any text-to-speech app, play the programme, study its cards. See [Run the
+app](../listening/app.md).
+
+| | |
+|---|---|
+| `--host` | Address to listen on. Default `127.0.0.1` (this machine only; the app has no login). |
+| `--port` | Default `8000`. |
+| `--data` | Where programmes and review answers live. Default `$MIMEM_DATA`, else `./mimem-data`. |
+
+Without the `web` extra it stops with the command that installs it; every other command still
+works on a base install.
+
 ## `record`
 
 ```bash
@@ -327,3 +347,6 @@ Version, and the file formats this build can read.
 | `ANTHROPIC_API_KEY` | Only read with `--llm --provider anthropic`. |
 | `OPENAI_API_KEY` | Only read with `--llm --provider openai`, and by the `openai` speech engine. |
 | `ELEVENLABS_API_KEY` | Only read by `--engine elevenlabs`. |
+| `MIMEM_DATA` | `mimem serve`: the data directory. Default `./mimem-data`. |
+| `MIMEM_ENGINE` | `mimem serve`: the speech engine. Default `piper` if it is on PATH, else `silent`. |
+| `MIMEM_PIPER_VOICE` | `mimem serve`: the Piper voice model (`.onnx`). |

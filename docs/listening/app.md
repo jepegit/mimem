@@ -137,3 +137,18 @@ build. Builds cannot resume half way; upload the file again.
 accepted. EPUB also needs `--extra epub` in the `uv sync` command above.
 
 **"the web app needs the `web` extra".** Run `uv sync --extra web` and try again.
+
+## Papers from other fields
+
+mimem's handling of numbers, units and symbols was tuned on a few fields, so a paper from
+somewhere else (genomics, astrophysics, economics, law) can come out with notation spoken
+wrongly: “Gb” read as “gigabar”, “10^-8” as “ten minus eight”, a “⊙” left in the audio.
+
+After every build the result page has a section **Paper from an unfamiliar field?** with a
+one-line verdict (“Looks fine” or “N likely problems”) and the main findings. Download
+`field-report.md` from there and give it to a developer, or paste its last section, “Brief for a
+coding agent”, into a coding agent such as Claude Code opened in the mimem repository. The report
+quotes sentences from your paper, so read it before sharing it publicly.
+
+From the command line: `uv run mimem field-report <build-dir>`. For developers:
+[Supporting a new field](../building/new-fields.md).

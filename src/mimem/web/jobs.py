@@ -31,6 +31,7 @@ from typing import Any
 from mimem.assistant.workspace import Workspace, slugify
 from mimem.config import Expertise, Listener, Settings, load_listener, load_profile
 from mimem.elaborate import plan_requests
+from mimem.fieldreport import write_field_report
 from mimem.llm import Cached, Client
 from mimem.llm.cost import BudgetExceededError
 from mimem.llm.providers import make_live_client
@@ -109,6 +110,9 @@ class Job:
     engine: str | None = None
     audio: str | None = None
     audio_error: str | None = None
+    #: Why ``field-report.md`` could not be written, when it could not. The report is a
+    #: diagnostic; failing to write it never fails a build, but it is not silently absent.
+    field_report_error: str | None = None
 
     @property
     def done(self) -> bool:
@@ -334,6 +338,7 @@ class JobRunner:
             on_stage=on_stage,
         )
         self._record_build(job, result)
+        self._field_report(job, directory)
         if client is None:
             job.ai_skipped = plan_requests(result.doc, result.registry, profile, listener).by_task
 
@@ -362,6 +367,18 @@ class JobRunner:
         job.lint_examples = [
             f"{v.rule}: {v.message} ({v.excerpt})" for v in result.lint.errors[:10]
         ]
+
+    def _field_report(self, job: Job, directory: Path) -> None:
+        """Write ``field-report.md`` beside the programme, as ``mimem field-report`` would.
+
+        Before the lint verdict, deliberately: a build that failed its lint is exactly the one
+        whose field report a developer needs.
+        """
+        try:
+            write_field_report(directory)
+        except Exception as exc:
+            log.exception("field report for %s failed", job.id)
+            job.field_report_error = f"{type(exc).__name__}: {exc}"
 
     def _speak(self, job: Job, result: BuildResult, on_stage: Callable[[str, str], None]) -> None:
         job.engine = self.settings.engine

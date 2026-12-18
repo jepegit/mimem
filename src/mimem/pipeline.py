@@ -85,15 +85,19 @@ class BuildResult:
             "cards": len(self.script.cards),
             "concepts": len(self.script.registry),
             "concepts_returning": returning,
-            "words_retained_pct": _retention(self.doc),
+            "words_retained_pct": words_retained_pct(self.doc),
             "lint_errors": len(self.lint.errors),
             "lint_warnings": len(self.lint.warnings),
             "notes": self.script.notes[:5],
         }
 
 
-def _retention(doc: Document) -> int:
-    """How much of the document survived triage, as a percentage of its words."""
+def words_retained_pct(doc: Document) -> int:
+    """How much of the document survived triage, as a percentage of its words.
+
+    Public because the field report flags a paper whose retention is unusually low, and a second
+    way of counting "retained" would disagree with the number the build summary already shows.
+    """
     from mimem.triage.rules import retained
 
     total = doc.word_count

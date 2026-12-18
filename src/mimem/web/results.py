@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from mimem.fieldreport import REPORT_JSON, REPORT_MD, FieldReport
 from mimem.ir import Document, Script
 from mimem.render import AUDIO_TXT_FILE
 from mimem.speak import TIMINGS_FILE
@@ -30,6 +31,7 @@ DOWNLOADS: dict[str, str] = {
     "audio.mp3": "The narrated programme (MP3)",
     "audio.wav": "The narrated programme (WAV)",
     TIMINGS_FILE: "Where every beat starts in the audio",
+    REPORT_MD: "Field report: what may be spoken wrongly, with a brief for a coding agent",
 }
 
 #: What the player can be given, smallest first.
@@ -148,3 +150,15 @@ def degraded(manifest: dict[str, Any]) -> list[dict[str, Any]]:
     section = manifest.get("elaboration") or {}
     found: list[dict[str, Any]] = section.get("degraded", [])
     return found
+
+
+def read_field_report(directory: Path) -> FieldReport | None:
+    """The field report the job wrote, or ``None`` if there is none (or it cannot be read)."""
+    path = directory / REPORT_JSON
+    if not path.is_file():
+        return None
+    try:
+        return FieldReport.from_json(path.read_bytes())
+    except (ValueError, TypeError):
+        # Written by an older version with a different shape. The .md is still offered.
+        return None

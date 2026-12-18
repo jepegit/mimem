@@ -22,6 +22,7 @@ public function the CLI also calls:
 | Audio | `mimem.speak.speak_programme` | `mimem speak`, `mimem build --speak` |
 | Click a line | `mimem.explain.explain_beat` | `mimem explain` |
 | Inspect panel | `mimem.explain.inspect_document` | `mimem inspect` |
+| Field report | `mimem.fieldreport.write_field_report` (job), `FieldReport.from_json` (page) | `mimem field-report` |
 | Study page | `mimem.assistant.review.study_session`, `grade_card`, `review_status` | the MCP tools of the same names |
 | AI on | `mimem.llm.providers.make_live_client("claude-code")`, wrapped in `Cached` | `mimem build --llm` |
 | AI status | `mimem.llm.claude_code.status()` | `mimem doctor` |
@@ -69,6 +70,7 @@ mimem-data/
     programme.json            written only for a successful build: what the study page lists
     audio.md audio.txt study.md cards.json manifest.json ...   the build, as `mimem build` writes it
     audio.wav timings.json audio.mp3                            the speech, as `mimem speak` writes it
+    field-report.md field-report.json                          as `mimem field-report` writes them
 ```
 
 Nothing lives only in memory. Point a second app at the same directory and it sees everything

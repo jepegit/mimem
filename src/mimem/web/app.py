@@ -215,6 +215,7 @@ def create_app(settings: WebSettings | None = None) -> FastAPI:
             elaboration=manifest.get("elaboration"),
             drop_report=results.read_text(directory, "drop-report.md"),
             inspection=inspection,
+            field_report=results.read_field_report(directory),
         )
 
     @app.get("/programmes/{job_id}/download/{name}")

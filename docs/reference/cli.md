@@ -62,6 +62,23 @@ IDs come from `manifest.json`.
 Without this, tuning the system is guesswork — which is why it exists from the first version
 rather than as a debugging afterthought.
 
+## `field-report`
+
+Where a paper from an unfamiliar field may have been spoken wrongly.
+
+```bash
+uv run mimem field-report out/paper
+```
+
+Reads a finished build directory and writes `field-report.md` and `field-report.json` into it,
+then prints the one-line summary and the top findings. Each finding has a severity
+(`likely-problem` or `worth-a-look`), a count, up to five example sentences with the beat and
+source block they came from (so `mimem explain` can find them), the module that handles that
+kind of notation, and the page that explains how to extend it. The Markdown ends with a brief to
+paste into a coding agent. The report quotes the paper, so check it before sharing it publicly.
+It changes nothing else in the build. How to act on one: [Supporting a new
+field](../building/new-fields.md).
+
 ## The stages, individually
 
 ### `ingest`

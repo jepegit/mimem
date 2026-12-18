@@ -7,6 +7,9 @@ icon: lucide/git-pull-request
 Four things you might want to add, and what each one costs. All of them are small; the
 conventions around them are the part worth reading.
 
+If a paper from another field is spoken wrongly, start from its field report instead:
+[Supporting a new field](new-fields.md).
+
 ## Getting set up
 
 ```bash

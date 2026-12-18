@@ -92,6 +92,10 @@ ignore = ["E501"]  # line length is handled by the formatter
 # The grounding check exists to notice that "0·0837", "0,0837" and "0.0837" are one number, and
 # that a minus sign is not a hyphen. Those characters are its subject matter too.
 "src/mimem/verify/grounding.py" = ["RUF001"]
+# The field report hunts for exactly the symbols the verbalizers missed -- Greek letters, ×, σ,
+# minus signs -- and its tests feed them in, so the same characters are its subject matter.
+"src/mimem/fieldreport.py" = ["RUF001", "RUF003"]
+"tests/unit/test_fieldreport.py" = ["RUF001"]
 
 [tool.mypy]
 python_version = "3.11"

@@ -27,6 +27,7 @@ from mimem.elaborate import elaborate as run_elaborate
 from mimem.elaborate import plan_requests
 from mimem.eval import BASELINE
 from mimem.explain import Inspection, explain_beat, inspect_document
+from mimem.fieldreport import PRIVACY_NOTE, write_field_report
 from mimem.ingest import IngestError, available_extensions
 from mimem.ingest import load as run_ingest
 from mimem.ir import (
@@ -35,9 +36,9 @@ from mimem.ir import (
     Document,
     Script,
 )
-from mimem.lint import Bundle, LintReport, Severity
+from mimem.lint import LintReport, Severity
 from mimem.lint import lint as run_lint
-from mimem.lint import lint_all as run_lint_all
+from mimem.lint import lint_directory as run_lint_directory
 from mimem.lint import lint_script as run_lint_script
 from mimem.llm import Cached, Client, FixtureClient, NullClient
 from mimem.llm.cost import BudgetExceededError
@@ -359,17 +360,8 @@ def lint(
         study_file = target / "study.md" if target.is_dir() else None
         doc = _sibling_document(target)
         if doc is not None and study_file is not None and study_file.exists():
-            txt_file = target / "audio.txt"
-            report = run_lint_all(
-                Bundle(
-                    script,
-                    doc,
-                    audio,
-                    study_file.read_text(encoding="utf-8"),
-                    txt_file.read_text(encoding="utf-8") if txt_file.exists() else None,
-                ),
-                profile,
-            )
+            # Shared with the field report, so both quote the same violations.
+            report = run_lint_directory(target, profile)
         else:
             report = run_lint_script(script, audio, profile)
     else:
@@ -556,6 +548,30 @@ def explain(
         elif doc is not None:
             # With no sibling IR at all the CLI has always printed just the locator.
             console.print(f"  ({source.missing})", style="dim")
+
+
+@app.command("field-report")
+def field_report_command(
+    target: Annotated[Path, typer.Argument(help="a build directory from `mimem build`")],
+) -> None:
+    """Where a paper from an unfamiliar field defeated the deterministic stages.
+
+    Writes ``field-report.md`` (for people, ending in a brief to paste into a coding agent) and
+    ``field-report.json`` into the build directory, and prints the summary. The work is in
+    :mod:`mimem.fieldreport`, shared with the web app.
+    """
+    try:
+        report, written = write_field_report(target)
+    except FileNotFoundError as exc:
+        _fail(str(exc))
+        return
+    style = "yellow" if report.likely else "green"
+    console.print(report.summary(), style=style, markup=False, highlight=False)
+    for finding in report.top():
+        line = f"  [{finding.severity}] {finding.title} ({finding.count})"
+        console.print(line, style="dim", markup=False, highlight=False)
+    console.print(f"[green]wrote[/] {', '.join(str(p) for p in written)}")
+    console.print(f"[dim]{PRIVACY_NOTE}[/]")
 
 
 @app.command()

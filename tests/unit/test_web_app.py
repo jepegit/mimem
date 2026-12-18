@@ -267,3 +267,33 @@ def test_an_unreadable_document_fails_with_the_reason(tmp_path: Path) -> None:
     assert job.status == "failed"
     assert job.error
     assert "Failed." in c.get(f"/jobs/{job_id}").text
+
+
+# -- the field report ----------------------------------------------------------------------------
+
+
+def test_the_result_page_offers_the_field_report(data_dir: Path, built: str) -> None:
+    page = client(data_dir).get(f"/programmes/{built}").text
+    assert "Paper from an unfamiliar field?" in page
+    assert 'id="field-summary"' in page and "Looks fine" in page
+    assert f'href="/programmes/{built}/download/field-report.md"' in page
+    assert "Claude Code" in page and "check it before sharing" in page
+
+
+def test_the_field_report_is_served_and_zipped(data_dir: Path, built: str) -> None:
+    c = client(data_dir)
+    response = c.get(f"/programmes/{built}/download/field-report.md")
+    assert response.status_code == 200
+    assert "Brief for a coding agent" in response.text
+    names = zipfile.ZipFile(io.BytesIO(c.get(f"/programmes/{built}/zip").content)).namelist()
+    assert f"{built}/field-report.md" in names
+    assert f"{built}/field-report.json" not in names, "the JSON is for the page, not the user"
+
+
+def test_an_unfamiliar_paper_shows_its_likely_problems(tmp_path: Path) -> None:
+    source = PAPER.parents[1] / "fields" / "unfamiliar-field-paper.md"
+    c = client(tmp_path)
+    job_id = build(c, source)
+    page = c.get(f"/programmes/{job_id}").text
+    assert "likely problem" in page
+    assert "Exponents written in plain text" in page

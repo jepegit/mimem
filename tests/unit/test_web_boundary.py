@@ -33,6 +33,7 @@ ALLOWED = {
     "mimem.llm.claude_code": "status(), public so the app can grey out AI with the reason",
     "mimem.elaborate": "plan_requests, which `mimem elaborate --dry-run` prints",
     "mimem.explain": "what `mimem explain` and `mimem inspect` show",
+    "mimem.fieldreport": "what `mimem field-report` writes, for the result page and the job",
     "mimem.render": "artefact file names",
     "mimem.lint": "lint report types",
     "mimem.ir": "reading script.json and doc.ir.json",

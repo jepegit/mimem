@@ -2,7 +2,7 @@
 
 from mimem.lint.artefact_rules import ARTEFACT_RULE_TYPES, ArtefactRule, Bundle, artefact_rules
 from mimem.lint.rules import DEFAULT_RULES, LintRule, Severity, Violation
-from mimem.lint.runner import LintReport, lint, lint_all, lint_script
+from mimem.lint.runner import LintReport, lint, lint_all, lint_directory, lint_script
 from mimem.lint.script_rules import SCRIPT_RULE_TYPES, ScriptRule, script_rules
 
 __all__ = [
@@ -19,6 +19,7 @@ __all__ = [
     "artefact_rules",
     "lint",
     "lint_all",
+    "lint_directory",
     "lint_script",
     "script_rules",
 ]

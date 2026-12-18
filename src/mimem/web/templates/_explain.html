@@ -1,0 +1,19 @@
+<div class="explain" id="explain-{{ beat.id }}">
+  <p><strong>{{ beat.type }}</strong> <code>{{ beat.id }}</code></p>
+  <dl>
+    <dt>Rules</dt><dd class="rules">{{ beat.rules | join(", ") or "–" }}</dd>
+    <dt>Cost</dt><dd>{{ '%.1f' % beat.est_seconds }} s speech, {{ '%.1f' % beat.pause_after }} s pause</dd>
+    <dt>Origin</dt><dd>{{ "generated" if beat.generated else "from the source" }}{% if beat.written_by %} — written by {{ beat.written_by }}{% endif %}</dd>
+    {% if beat.section %}<dt>Section</dt><dd>{{ beat.section }}</dd>{% endif %}
+    {% for c in beat.concepts %}
+    <dt>Concept</dt><dd>{{ c.canonical }} (difficulty {{ '%.2f' % c.difficulty }}, importance {{ '%.2f' % c.importance }})</dd>
+    {% endfor %}
+  </dl>
+  <p class="spoken">{{ beat.text }}</p>
+  {% for s in beat.sources %}
+  <p class="source"><strong>Source {{ s.where }}:</strong>
+    {% if s.text is not none %}{{ s.text }}{% else %}<em>({{ s.missing }})</em>{% endif %}</p>
+  {% else %}
+  <p class="hint">No source span: this beat is the programme’s own scaffolding.</p>
+  {% endfor %}
+</div>

@@ -13,21 +13,16 @@ from mimem.speak import SilentEngine, check_format, speak_programme
 
 
 @pytest.fixture(scope="module")
-def built(tmp_path_factory: pytest.TempPathFactory, paper_pdf_path: Path) -> tuple:
+def built(tmp_path_factory: pytest.TempPathFactory, paper_pdf: Path) -> tuple:
     out = tmp_path_factory.mktemp("stages")
     seen: list[tuple[str, str]] = []
     result = build_all(
-        paper_pdf_path,
+        paper_pdf,
         out,
         load_profile("study"),
         on_stage=lambda name, outcome: seen.append((name, outcome)),
     )
     return result, seen
-
-
-@pytest.fixture(scope="module")
-def paper_pdf_path() -> Path:
-    return Path(__file__).resolve().parents[1] / "fixtures" / "docs" / "synthetic-paper.pdf"
 
 
 def test_every_stage_is_reported_once(built: tuple) -> None:

@@ -1036,6 +1036,40 @@ def voices(
     console.print(table)
 
 
+@app.command()
+def serve(
+    host: Annotated[str, typer.Option("--host", help="address to listen on")] = "127.0.0.1",
+    port: Annotated[int, typer.Option("--port", help="port to listen on")] = 8000,
+    data: Annotated[
+        Path | None,
+        typer.Option("--data", help="where programmes and reviews live (default $MIMEM_DATA)"),
+    ] = None,
+) -> None:
+    """Run the web app: upload, build, download, listen, study. Needs the `web` extra.
+
+    Binds to 127.0.0.1 by default: the app has no login, and anyone who can reach the port can
+    upload, read every programme, and spend your Claude plan.
+    """
+    # Imported here so a base install, without the extra, still runs every other command.
+    try:
+        import uvicorn
+
+        from mimem.web import WebSettings, create_app
+    except ImportError as exc:
+        _fail(
+            f"the web app needs the `web` extra ({exc.name or exc} is missing). Install it with "
+            '`uv sync --extra web` or `pip install "mimem[web]"`.'
+        )
+        return
+
+    settings = WebSettings.from_env(data_dir=data)
+    console.print(
+        f"mimem on [bold]http://{host}:{port}[/]  data: {settings.data_dir.resolve()}  "
+        f"speech: {settings.engine}"
+    )
+    uvicorn.run(create_app(settings), host=host, port=port, log_level="info")
+
+
 @app.command("eval")
 def evaluate(
     corpus: Annotated[

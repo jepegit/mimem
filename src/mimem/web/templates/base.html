@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}mimem{% endblock %} · mimem</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/htmx.min.js" defer></script>
+  {% block head %}{% endblock %}
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header>
+    <nav aria-label="Main">
+      <a class="brand" href="/">mimem</a>
+      <a href="/">Upload</a>
+      <a href="/library">Library</a>
+      <a href="/study">Study</a>
+      <a href="/settings">Settings</a>
+    </nav>
+  </header>
+  <main id="main">
+    {% block main %}{% endblock %}
+  </main>
+  <footer>
+    <p>Speech engine: <strong>{{ engine }}</strong>. Everything stays on this machine. <a href="/settings">Settings</a></p>
+  </footer>
+</body>
+</html>

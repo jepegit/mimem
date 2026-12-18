@@ -1,0 +1,17 @@
+<section id="progress" aria-live="polite"
+  {% if not job.done %}hx-get="/jobs/{{ job.id }}/progress" hx-trigger="every 1s" hx-swap="outerHTML"{% endif %}>
+  <p class="status status-{{ job.status }}" id="job-status">Status: <strong>{{ job.status }}</strong></p>
+  <ol class="stages">
+    {% for name, outcome in steps %}
+    <li class="stage {{ outcome or 'pending' }}" data-stage="{{ name }}">
+      <span class="mark" aria-hidden="true">{% if outcome == 'done' %}✓{% elif outcome == 'skipped' %}–{% elif outcome == 'failed' %}✗{% else %}·{% endif %}</span>
+      {{ name }}{% if outcome %} <span class="outcome">({{ outcome }})</span>{% endif %}
+    </li>
+    {% endfor %}
+  </ol>
+  {% if job.activity %}<p class="hint">Claude: {{ job.activity }}</p>{% endif %}
+  {% if job.error %}<div class="banner error" role="alert"><strong>Failed.</strong> {{ job.error }}</div>{% endif %}
+  {% if job.done %}
+  <p><a class="button" id="result-link" href="/programmes/{{ job.id }}">Open the result</a></p>
+  {% endif %}
+</section>

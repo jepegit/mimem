@@ -1,0 +1,64 @@
+"""The study page and the settings page."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import pytest
+
+pytest.importorskip("fastapi")
+
+from web_support import build, client
+
+
+def _hidden(page: str, name: str) -> str:
+    found = re.search(rf'name="{name}" value="([^"]*)"', page)
+    assert found, f"no {name} on the page"
+    return found.group(1)
+
+
+def test_study_with_nothing_built_says_so(tmp_path: Path) -> None:
+    page = client(tmp_path).get("/study").text
+    assert 'id="nothing-due"' in page
+    assert "no answers yet" in page
+
+
+def test_grading_a_card_updates_the_status_and_survives_a_restart(tmp_path: Path) -> None:
+    """G5's acceptance: an answer on the study page shows in review status, after a restart."""
+    c = client(tmp_path)
+    build(c)
+
+    page = c.get("/study").text
+    assert 'id="prompt"' in page and 'id="answer"' in page
+    card_id = _hidden(page, "card_id")
+    form = {
+        "card_id": card_id,
+        "programme_id": _hidden(page, "programme_id"),
+        "concept_id": _hidden(page, "concept_id"),
+        "correct": "yes",
+    }
+    graded = c.post("/study/grade", data=form, follow_redirects=False)
+    assert graded.status_code == 303
+
+    after = client(tmp_path).get("/study").text  # a new app on the same data directory
+    assert '<dd id="answers-recorded">1</dd>' in after
+    assert '<dd id="accuracy">100%</dd>' in after
+    assert f'value="{card_id}"' not in after, "an answered card is not asked again today"
+    assert (tmp_path / "reviews.jsonl").exists(), "the review log lives in the data directory"
+
+
+def test_grading_a_card_of_an_unknown_programme_is_refused(tmp_path: Path) -> None:
+    response = client(tmp_path).post(
+        "/study/grade",
+        data={"card_id": "c1", "programme_id": "nope-000000", "correct": "yes"},
+    )
+    assert response.status_code == 404
+
+
+def test_settings_page_shows_claude_unavailable_with_the_fix(tmp_path: Path) -> None:
+    page = client(tmp_path).get("/settings").text
+    assert 'id="check-claude-code"' in page
+    assert "npm install -g @anthropic-ai/claude-code" in page
+    assert 'id="check-piper"' in page and 'id="check-ffmpeg"' in page
+    assert "silent" in page

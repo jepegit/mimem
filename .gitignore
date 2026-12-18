@@ -226,3 +226,6 @@ out/
 # Real papers used for testing: copyrighted, not ours to redistribute.
 example-data/
 local/
+
+# The web app's default data directory (`mimem serve`).
+mimem-data/

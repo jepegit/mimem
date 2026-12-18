@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Building {{ job.source }}{% endblock %}
+{% block head %}
+{% if not job.done %}<noscript><meta http-equiv="refresh" content="2"></noscript>{% endif %}
+{% endblock %}
+{% block main %}
+<h1>Building “{{ job.source }}”</h1>
+<p>Profile <strong>{{ job.options.profile }}</strong>, AI {{ "on" if job.options.ai else "off" }}. Builds run one at a time.</p>
+{% include "_progress.html" %}
+{% endblock %}

@@ -52,6 +52,11 @@ bracket twelve", through a four-decimal percentage nobody could hold.
 assistant writes the explanations too, so no API key is needed.
 [Set it up →](https://jepegit.github.io/mimem/listening/assistant/)
 
+**As an app in your browser**, with Docker: `git clone https://github.com/jepegit/mimem.git && cd mimem && docker compose up`,
+then open <http://localhost:8000>. Upload a paper, download a script for any text-to-speech app,
+play the narrated programme, and be quizzed on it later. No API key needed.
+[Run the app →](https://jepegit.github.io/mimem/listening/app/)
+
 **From a terminal:**
 
 ```bash

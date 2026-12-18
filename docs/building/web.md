@@ -141,3 +141,36 @@ With a Chromium already installed elsewhere, point at it with
 6. Any file you serve by name goes through a whitelist (`results.DOWNLOADS`) and ids through
    `JobStore.directory()`, which refuses anything that is not a programme id. Never join a
    request value to a path directly.
+
+## The Docker image
+
+`Dockerfile` and `compose.yaml` at the repository root package the app (goal G2 and G6 in
+[PLAN-app](../PLAN-app.md)). Things worth knowing before changing them:
+
+- **No apt.** uv and ffmpeg (a static build inside the `imageio-ffmpeg` wheel) come from PyPI,
+  Node from nodejs.org with a pinned SHA-256, Claude Code from npm at a pinned version, and the
+  Piper voice from the Piper GitHub release with a pinned SHA-256. `docker/fetch.py` does the
+  checked downloads with the standard library. This keeps the build reproducible and lets it work
+  on networks that allow only the common package registries.
+- **Piper is not a project extra.** `piper-tts` brings onnxruntime and numpy, which the CI matrix
+  and an ordinary install do not need, so the image installs it beside mimem with
+  `uv pip install piper-tts==<pinned>`.
+- **Voice selection.** The image sets `MIMEM_PIPER_VOICE`, which both the app and
+  `mimem build --speak piper` read when no `--voice` is given.
+- **Proxy CA.** `docker/with-build-ca.sh` wraps each download step and trusts an optional `ca`
+  build secret for that step only.
+- **Bumping a pin.** Change the `ARG` at the top of the Dockerfile. For Node, take the hash from
+  `https://nodejs.org/dist/v<version>/SHASUMS256.txt`; for a new voice, compute the archive's
+  SHA-256 yourself and synthesise a sentence with it before committing.
+
+To check an image by hand:
+
+```bash
+docker build -t mimem:dev .
+docker run --rm --network none -v "$PWD/tests/fixtures/docs:/in:ro" mimem:dev \
+  sh -c 'cd /tmp && mimem build /in/synthetic-paper.pdf --out o --speak piper --format mp3'
+docker run -d --name mimem -p 8000:8000 -e MIMEM_ENGINE=silent mimem:dev
+MIMEM_E2E_URL=http://127.0.0.1:8000 uv run --extra e2e pytest tests/e2e -v
+```
+
+CI runs the last two steps in the `app` job.

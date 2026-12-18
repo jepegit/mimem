@@ -11,7 +11,63 @@ CLI on your own subscription — and works without Claude too.
 
 ## With Docker
 
-*This route is added with the Docker image; until then use `uv` below.*
+You need [Docker](https://docs.docker.com/get-started/get-docker/) (Docker Desktop on Windows and
+macOS) and a copy of the repository. Then, from the repository folder:
+
+```bash
+docker compose up
+```
+
+The first run builds the image, which takes a few minutes and downloads about 650 MB (Python,
+ffmpeg, Node, Claude Code, Piper and one English voice). Later starts take seconds. Open
+<http://localhost:8000> when the log says `Uvicorn running`.
+
+**Check it works:** <http://localhost:8000/health> answers `{"status":"ok",...}`, and the
+**Settings** page shows Piper and ffmpeg as ready.
+
+Stop it with ++ctrl+c++, or `docker compose down` if you started it with `docker compose up -d`.
+Your programmes and review answers live in a Docker volume called `mimem-data`, so they survive
+`docker compose down` and a rebuild. `docker compose down -v` deletes them.
+
+Speech works with no network once the image is built: the voice is inside it.
+
+### Turning on Claude in Docker
+
+The container cannot see the Claude login on your computer, so it uses a subscription token
+instead. This is not an API key and is not billed per token; it counts against your plan's usage.
+
+1. On your own machine, with Claude Code installed and logged in, run `claude setup-token` and copy
+   the token it prints.
+2. In the repository folder, copy `.env.example` to `.env` and paste the token after
+   `CLAUDE_CODE_OAUTH_TOKEN=`. `.env` is git-ignored, so it is never committed.
+3. `docker compose up` again. The upload page now offers "AI on", and **Settings** shows Claude as
+   configured.
+
+No token means the app runs in local mode: every page works, the programme is built without
+Claude's glosses and analogies, and the result page says which tasks were skipped.
+
+**If Claude fails with `401 Invalid bearer token`:** some people have reported this with
+`setup-token` tokens. The fallback is the `uv` route below, which uses your normal Claude login
+on the host. The error message in the app tells the two cases apart.
+
+### Commands in the container
+
+Every `mimem` command also runs in the container, for example:
+
+```bash
+docker compose run --rm mimem mimem doctor
+docker compose run --rm mimem mimem profiles
+```
+
+### Behind a company proxy
+
+If the build fails with certificate errors, your network inspects TLS with its own certificate.
+Ask IT for the certificate file and build with it (it is used during the build only):
+
+```bash
+docker build --secret id=ca,src=/path/to/company-ca.crt -t mimem:local .
+docker compose up --no-build
+```
 
 ## With `uv`
 

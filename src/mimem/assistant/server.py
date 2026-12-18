@@ -24,9 +24,7 @@ reason it is safe to let the conversation do stage 6.
 from __future__ import annotations
 
 import base64
-import json
 import sys
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -598,37 +596,9 @@ def study_session(
     programme_id: Annotated[str | None, Field(description="Omit for everything due")] = None,
     count: Annotated[int, Field(description="How many questions", ge=1, le=30)] = 8,
 ) -> dict[str, Any]:
-    workspace = _workspace()
-    log = review_module.ReviewLog.open(workspace.root)
-    state = log.state()
-
-    cards: list[dict[str, Any]] = []
-    ids = [programme_id] if programme_id else [str(p["id"]) for p in workspace.list()]
-    for pid in ids:
-        path = workspace.directory(pid) / "cards.json"
-        if not path.exists():
-            continue
-        payload = json.loads(path.read_text(encoding="utf-8"))
-        for card in payload.get("cards", []):
-            card["programme_id"] = pid
-            cards.append(card)
-
-    chosen, counts = review_module.select(cards, state, count=count)
+    session = review_module.study_session(_workspace(), programme_id, count)
     return {
-        "counts": counts,
-        "total_cards": len(cards),
-        "questions": [
-            {
-                "card_id": c.get("id"),
-                "programme_id": c.get("programme_id"),
-                "concept_id": c.get("concept_id"),
-                "subject": c.get("subject"),
-                "prompt": c.get("prompt"),
-                "answer": c.get("answer"),
-                "seen_before": str(c.get("id")) in state,
-            }
-            for c in chosen
-        ],
+        **session,
         "how": (
             "Ask each prompt and wait. Then show the answer and ask whether they got it. Call "
             "grade_card with correct=true or false. Do not show the answer with the question."
@@ -650,17 +620,9 @@ def grade_card(
     concept_id: str | None = None,
     note: Annotated[str, Field(description="Anything worth remembering about the attempt")] = "",
 ) -> dict[str, Any]:
-    workspace = _workspace()
-    log = review_module.ReviewLog.open(workspace.root)
-    answer = log.record(card_id, programme_id, correct, concept_id=concept_id, note=note)
-    state = log.state()[card_id]
-    return {
-        "card_id": card_id,
-        "correct": correct,
-        "reviews": state.reviews,
-        "next_review": state.due_at.date().isoformat(),
-        "interval_days": round(answer.interval_days, 1),
-    }
+    return review_module.grade_card(
+        _workspace(), card_id, programme_id, correct, concept_id=concept_id, note=note
+    )
 
 
 @mcp.tool(
@@ -668,19 +630,7 @@ def grade_card(
     description="How the reviewing is going: totals, accuracy, and what is due today.",
 )
 def review_status() -> dict[str, Any]:
-    workspace = _workspace()
-    log = review_module.ReviewLog.open(workspace.root)
-    answers = log.answers()
-    state = log.state()
-    now = datetime.now(UTC)
-    due = [s for s in state.values() if s.is_due(now)]
-    return {
-        "answers_recorded": len(answers),
-        "cards_started": len(state),
-        "accuracy": round(sum(a.correct for a in answers) / len(answers), 2) if answers else None,
-        "due_now": len(due),
-        "log": str(log.path),
-    }
+    return review_module.review_status(_workspace())
 
 
 # -- inspecting and correcting -------------------------------------------------------------------

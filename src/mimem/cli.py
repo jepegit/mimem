@@ -10,7 +10,6 @@ from __future__ import annotations
 import contextlib
 import io
 import sys
-from collections import Counter
 from pathlib import Path
 from typing import Annotated
 
@@ -27,12 +26,10 @@ from mimem.config import Listener, Profile, Settings, load_listener, load_profil
 from mimem.elaborate import elaborate as run_elaborate
 from mimem.elaborate import plan_requests
 from mimem.eval import BASELINE
+from mimem.explain import Inspection, explain_beat, inspect_document
 from mimem.ingest import IngestError, available_extensions
 from mimem.ingest import load as run_ingest
 from mimem.ir import (
-    Block,
-    BlockKind,
-    BlockRole,
     ConceptRegistry,
     DiagnosticLevel,
     Document,
@@ -50,10 +47,18 @@ from mimem.plan import plan as run_plan
 from mimem.render import narrate as run_narrate
 from mimem.render import render as run_render
 from mimem.render import render_audio
-from mimem.speak import ENGINES, AudioError, EngineError, EngineOptions, SpeechChunk, Synthesis
+from mimem.speak import (
+    ENGINES,
+    AudioError,
+    EngineError,
+    EngineOptions,
+    SpeechChunk,
+    SpokenProgramme,
+    Synthesis,
+    speak_programme,
+)
 from mimem.speak import create as create_engine
 from mimem.speak import speech_chunks as run_speech_chunks
-from mimem.speak import synthesize as run_synthesize
 from mimem.triage import drop_report
 from mimem.triage import triage as run_triage
 
@@ -171,32 +176,21 @@ def inspect(
         _fail(str(exc))
         return
 
-    src = doc.source
-    console.print(f"[bold]{src.title or '(untitled)'}[/]")
-    meta = [
-        f"format={src.format}",
-        f"adapter={src.adapter}/{src.adapter_version}",
-        f"pages={src.n_pages or '-'}",
-        f"blocks={len(doc.blocks)}",
-        f"words={doc.word_count}",
-        f"stages={'>'.join(doc.stages) or '-'}",
-    ]
-    if src.doi:
-        meta.append(f"doi={src.doi}")
-    console.print("  " + "  ".join(meta), style="dim")
-
-    seconds = profile.seconds_for(" ".join(b.text for b in _spoken_candidates(doc)))
+    # The facts come from `mimem.explain`, shared with the web app's "inspect ingestion" panel.
+    found = inspect_document(doc, profile, show=show)
+    console.print(f"[bold]{found.title}[/]")
+    console.print("  " + "  ".join(f"{k}={v}" for k, v in found.meta), style="dim")
     console.print(
-        f"  straight read of retained prose: [bold]{seconds / 60:.1f} min[/] "
-        f"at {profile.wpm:.0f} wpm",
+        f"  straight read of retained prose: [bold]{found.straight_read_minutes:.1f} min[/] "
+        f"at {found.wpm:.0f} wpm",
         style="dim",
     )
 
-    _print_counts(doc)
+    _print_counts(found)
     if outline:
-        _print_outline(doc)
+        _print_outline(found)
     if show:
-        _print_sample(doc, show)
+        _print_sample(found)
     _print_diagnostics(doc)
 
 
@@ -528,43 +522,40 @@ def explain(
     about the output is an argument about a black box.
     """
     script = _read_script(_script_path(target))
+    doc = _sibling_document(target)
+    # The facts come from `mimem.explain`, shared with the web app's click-to-explain.
     try:
-        found = script.beat(beat)
+        found = explain_beat(script, beat, doc)
     except KeyError:
         _fail(f"no beat {beat} in {target}")
         return
 
-    console.print(f"[bold]{found.type.value}[/]  {found.id}")
+    console.print(f"[bold]{found.type}[/]  {found.id}")
     console.print(f"  rules: {', '.join(found.rules) or '-'}", style="dim")
     console.print(
         f"  {found.est_seconds:.1f}s speech, {found.pause_after:.1f}s pause, "
         f"{'generated' if found.generated else 'from the source'}",
         style="dim",
     )
-    if found.provenance:
-        console.print(f"  written by: {found.provenance.generator}", style="dim")
-    section = script.section_of(found.id)
-    if section:
-        console.print(f"  section: {section.title}", style="dim")
-    for concept_id in found.concept_ids:
-        concept = script.registry.get(concept_id)
-        if concept:
-            console.print(
-                f"  concept: {concept.canonical} "
-                f"(difficulty {concept.difficulty:.2f}, importance {concept.importance:.2f})",
-                style="dim",
-            )
+    if found.written_by:
+        console.print(f"  written by: {found.written_by}", style="dim")
+    if found.section:
+        console.print(f"  section: {found.section}", style="dim")
+    for concept in found.concepts:
+        console.print(
+            f"  concept: {concept.canonical} "
+            f"(difficulty {concept.difficulty:.2f}, importance {concept.importance:.2f})",
+            style="dim",
+        )
     console.print(f"\n{found.text}\n")
 
-    doc = _sibling_document(target)
-    for span in found.spans:
-        where = f"p{span.page}" if span.page else span.block_id[:10]
-        console.print(f"[bold]source[/] {where}", style="dim")
-        if doc is not None:
-            try:
-                console.print(f"  {doc.text_of(span).strip()}")
-            except KeyError:
-                console.print("  (block not in the sibling IR)", style="dim")
+    for source in found.sources:
+        console.print(f"[bold]source[/] {source.where}", style="dim")
+        if source.text is not None:
+            console.print(f"  {source.text}")
+        elif doc is not None:
+            # With no sibling IR at all the CLI has always printed just the locator.
+            console.print(f"  ({source.missing})", style="dim")
 
 
 @app.command()
@@ -664,18 +655,11 @@ def build(
         else:
             try:
                 engine = create_engine(speak_with, EngineOptions(voice=voice))
-                synthesis = run_synthesize(result.script, engine, out_dir=out_dir)
+                spoken = speak_programme(result.script, engine, out_dir, audio_format=audio_format)
             except (EngineError, AudioError, ValueError) as exc:
                 _fail(str(exc))
                 return
-            written = synthesis.write(out_dir)
-            for path in written:
-                console.print(f"[green]wrote[/] {path}")
-            if audio_format == "mp3":
-                _write_mp3(written[0])
-            elif audio_format != "wav":
-                _fail(f"unknown format {audio_format!r}; use wav or mp3")
-            _print_synthesis(synthesis)
+            _report_spoken(spoken)
 
     if not result.lint.ok:
         raise typer.Exit(code=1)
@@ -736,8 +720,13 @@ def speak(
             status.update(f"{mark} {index + 1}/{total}  {chunk.text[:60]}")
 
         try:
-            result = run_synthesize(
-                script, engine, out_dir=destination, use_cache=use_cache, progress=tick
+            spoken = speak_programme(
+                script,
+                engine,
+                destination,
+                audio_format=audio_format,
+                use_cache=use_cache,
+                progress=tick,
             )
         except (EngineError, AudioError) as exc:
             _fail(str(exc))
@@ -746,16 +735,7 @@ def speak(
             _fail(str(exc))
             return
 
-    written = result.write(destination)
-    for path in written:
-        console.print(f"[green]wrote[/] {path}")
-
-    if audio_format == "mp3":
-        _write_mp3(written[0])
-    elif audio_format != "wav":
-        _fail(f"unknown format {audio_format!r}; use wav or mp3")
-
-    _print_synthesis(result)
+    _report_spoken(spoken)
 
 
 @app.command("rules")
@@ -1246,23 +1226,22 @@ def _print_script_summary(script: Script, profile: Profile) -> None:
         console.print(f"  {len(script.dropped)} beats cut to fit the budget", style="dim")
 
 
-def _write_mp3(wav: Path) -> None:
-    """Convert a written WAV, or say why not.
+def _report_spoken(spoken: SpokenProgramme) -> None:
+    """What `speak` and `build --speak` wrote, the MP3 or why there is none, and the timing.
 
     A missing ffmpeg is a smaller result, never a failed run: the WAV is already on disk and is
-    what `timings.json` describes. Shared by `speak` and `build --speak`, which had drifted --
-    `speak` grew `--format` in M12 and `build` did not, so the one command that goes from PDF to
-    something playable could not produce the smaller file.
+    what `timings.json` describes. The sequence itself lives in `mimem.speak.speak_programme`,
+    shared with the web app -- `speak` and `build --speak` had drifted once already (`speak` grew
+    `--format` in M12 and `build` did not).
     """
-    from mimem.speak.encode import ConversionError, to_mp3
-
-    try:
-        mp3 = to_mp3(wav)
-    except ConversionError as exc:
-        console.print(f"[yellow]no mp3[/] {exc}")
-        return
-    saved = 1 - mp3.stat().st_size / wav.stat().st_size
-    console.print(f"[green]wrote[/] {mp3}  ({saved:.0%} smaller; the WAV is kept)")
+    for path in spoken.written:
+        console.print(f"[green]wrote[/] {path}")
+    if spoken.mp3_error is not None:
+        console.print(f"[yellow]no mp3[/] {spoken.mp3_error}")
+    elif spoken.mp3 is not None:
+        saved = 1 - spoken.mp3.stat().st_size / spoken.wav.stat().st_size
+        console.print(f"[green]wrote[/] {spoken.mp3}  ({saved:.0%} smaller; the WAV is kept)")
+    _print_synthesis(spoken.synthesis)
 
 
 def _print_synthesis(result: Synthesis) -> None:
@@ -1321,24 +1300,9 @@ def _report_skipped(report: LintReport) -> None:
 # -- printing helpers --------------------------------------------------------------------
 
 
-def _spoken_candidates(doc: Document) -> list[Block]:
-    """Blocks that would plausibly reach the narration, for a rough duration estimate."""
-    from mimem.ir import NON_CONTENT_ROLES
-
-    skip_kinds = {BlockKind.PAGE_ARTIFACT, BlockKind.REFERENCE, BlockKind.FIGURE}
-    return [
-        b
-        for b in doc.blocks
-        if b.kind not in skip_kinds and b.role not in NON_CONTENT_ROLES and b.text.strip()
-    ]
-
-
-def _print_counts(doc: Document) -> None:
-    kinds = Counter(b.kind.value for b in doc.blocks)
-    roles = Counter(b.role.value for b in doc.blocks)
+def _print_counts(found: Inspection) -> None:
     table = Table("kind", "n", "role", "n", title="blocks", title_style="bold")
-    kind_rows = kinds.most_common()
-    role_rows = roles.most_common()
+    kind_rows, role_rows = found.kinds, found.roles
     for i in range(max(len(kind_rows), len(role_rows))):
         k = kind_rows[i] if i < len(kind_rows) else ("", "")
         r = role_rows[i] if i < len(role_rows) else ("", "")
@@ -1346,31 +1310,22 @@ def _print_counts(doc: Document) -> None:
     console.print(table)
 
 
-def _print_outline(doc: Document) -> None:
-    headings = [b for b in doc.blocks if b.kind is BlockKind.HEADING]
-    if not headings:
+def _print_outline(found: Inspection) -> None:
+    if not found.outline:
         console.print("[yellow]no headings found[/] -- section structure will be flat", style="dim")
         return
     console.print("[bold]outline[/]")
-    for h in headings:
-        indent = "  " * ((h.level or 1) - 1)
-        role = (
-            "" if h.role in {BlockRole.BODY, BlockRole.UNKNOWN} else f"  [dim]<{h.role.value}>[/]"
-        )
+    for h in found.outline:
+        indent = "  " * (h.level - 1)
+        role = f"  [dim]<{h.role}>[/]" if h.role else ""
         page = f" [dim]p{h.page}[/]" if h.page else ""
-        console.print(f"  {indent}{h.text.strip()[:80]}{role}{page}")
+        console.print(f"  {indent}{h.text}{role}{page}")
 
 
-def _print_sample(doc: Document, n: int) -> None:
+def _print_sample(found: Inspection) -> None:
     console.print("[bold]sample[/]")
-    shown = 0
-    for b in _spoken_candidates(doc):
-        if b.kind is BlockKind.HEADING:
-            continue
-        console.print(f"  [dim]{b.role.value}/{b.kind.value}[/] {b.text[:400]}")
-        shown += 1
-        if shown >= n:
-            break
+    for label, text in found.sample:
+        console.print(f"  [dim]{label}[/] {text}")
 
 
 def _print_diagnostics(doc: Document) -> None:

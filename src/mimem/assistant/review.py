@@ -25,7 +25,10 @@ import json
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from mimem.assistant.workspace import Workspace
 
 #: The first interval after a correct answer, and the floor after a wrong one.
 FIRST_INTERVAL_DAYS = 1.0
@@ -212,3 +215,86 @@ def select(
     chosen = due[:count]
     chosen += fresh[: max(0, min(max_new, count - len(chosen)))]
     return chosen, {"due": len(due), "new": len(fresh), "returned": len(chosen)}
+
+
+# -- sessions over a workspace -------------------------------------------------------------------
+#
+# These were the bodies of the MCP tools of the same names. The web app's study page needs exactly
+# the same answers, and the MCP server cannot be imported without the `mcp` extra, so they live
+# here and both front ends call them: one review log, one notion of "due", whichever door the
+# answer came in by.
+
+
+def study_session(
+    workspace: Workspace, programme_id: str | None = None, count: int = 8
+) -> dict[str, Any]:
+    """What is due across every programme in ``workspace`` (or one), and a few new cards."""
+    log = ReviewLog.open(workspace.root)
+    state = log.state()
+
+    cards: list[dict[str, Any]] = []
+    ids = [programme_id] if programme_id else [str(p["id"]) for p in workspace.list()]
+    for pid in ids:
+        path = workspace.directory(pid) / "cards.json"
+        if not path.exists():
+            continue
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        for card in payload.get("cards", []):
+            card["programme_id"] = pid
+            cards.append(card)
+
+    chosen, counts = select(cards, state, count=count)
+    return {
+        "counts": counts,
+        "total_cards": len(cards),
+        "questions": [
+            {
+                "card_id": c.get("id"),
+                "programme_id": c.get("programme_id"),
+                "concept_id": c.get("concept_id"),
+                "subject": c.get("subject"),
+                "prompt": c.get("prompt"),
+                "answer": c.get("answer"),
+                "seen_before": str(c.get("id")) in state,
+            }
+            for c in chosen
+        ],
+    }
+
+
+def grade_card(
+    workspace: Workspace,
+    card_id: str,
+    programme_id: str,
+    correct: bool,
+    *,
+    concept_id: str | None = None,
+    note: str = "",
+) -> dict[str, Any]:
+    """Record one answer in the workspace's log and say when the card comes back."""
+    log = ReviewLog.open(workspace.root)
+    answer = log.record(card_id, programme_id, correct, concept_id=concept_id, note=note)
+    state = log.state()[card_id]
+    return {
+        "card_id": card_id,
+        "correct": correct,
+        "reviews": state.reviews,
+        "next_review": state.due_at.date().isoformat(),
+        "interval_days": round(answer.interval_days, 1),
+    }
+
+
+def review_status(workspace: Workspace, *, now: datetime | None = None) -> dict[str, Any]:
+    """Totals, accuracy and what is due. ``accuracy`` is ``None`` before the first answer."""
+    log = ReviewLog.open(workspace.root)
+    answers = log.answers()
+    state = log.state()
+    now = now or datetime.now(UTC)
+    due = [s for s in state.values() if s.is_due(now)]
+    return {
+        "answers_recorded": len(answers),
+        "cards_started": len(state),
+        "accuracy": round(sum(a.correct for a in answers) / len(answers), 2) if answers else None,
+        "due_now": len(due),
+        "log": str(log.path),
+    }

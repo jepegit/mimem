@@ -97,10 +97,11 @@ def test_pauses_live_in_the_manifest_not_in_the_audio(interphase_script: Script)
     assert "break" not in render_audio(interphase_script).lower()
 
 
-def test_writing_produces_the_four_files(interphase_script: Script, tmp_path: Path) -> None:
+def test_writing_produces_the_five_files(interphase_script: Script, tmp_path: Path) -> None:
     written = render(interphase_script).write(tmp_path)
     assert {p.name for p in written} == {
         "audio.md",
+        "audio.txt",
         "study.md",
         "cards.json",
         "manifest.json",

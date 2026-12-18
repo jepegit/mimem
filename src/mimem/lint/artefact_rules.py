@@ -49,6 +49,9 @@ class Bundle:
     doc: Document
     audio: str
     study: str
+    #: ``audio.txt`` as written. ``None`` for a build directory that predates the file; the rule
+    #: that reads it then derives the text from the script instead of silently not running.
+    audio_txt: str | None = None
 
 
 class ArtefactRule(ABC):
@@ -233,11 +236,49 @@ class ExactValuesSurviveInWriting(ArtefactRule):
         return out
 
 
+class AudioTxtIsPlain(ArtefactRule):
+    """TTS-06: ``audio.txt`` is plain text an outside app can read aloud as it stands.
+
+    Added with the file, not in answer to a defect: no finding in the corpus justifies it yet.
+    The reason it is a rule anyway is that ``audio.txt`` is the one artefact a user hands to
+    software mimem does not control, and such an app reads ``#``, ``*``, brackets and digits
+    aloud, or reads them wrongly. It traces to ``TTS-01`` (speakable characters only), applied
+    to the file that leaves the building. ``audio.md`` is already checked by ``TTS-01``,
+    ``NUM-02`` and ``SENT-03``; this restates the strictest subset against the second file so a
+    change to how it is rendered cannot reintroduce them unnoticed.
+
+    Why a cross-artefact rule: it reads a file the other two rule families never see.
+    """
+
+    id = "TTS-06"
+    description = "audio.txt has no markdown markup, brackets or digits"
+
+    FORBIDDEN = re.compile(r"[#*\[\]\d]")
+
+    def check(self, bundle: Bundle) -> list[Violation]:
+        text = bundle.audio_txt
+        if text is None:
+            from mimem.render import render_audio_txt  # lazy: render imports nothing from lint
+
+            text = render_audio_txt(bundle.script)
+        out: list[Violation] = []
+        for number, line in enumerate(text.splitlines(), start=1):
+            for match in self.FORBIDDEN.finditer(line):
+                out.append(
+                    self._violation(
+                        f"audio.txt line {number} contains {match.group(0)!r}", line, None
+                    )
+                )
+                break  # one finding per line is enough to find it; the excerpt shows the rest
+        return out
+
+
 #: The cross-artefact rule set, in report order.
 ARTEFACT_RULE_TYPES: tuple[type[ArtefactRule], ...] = (
     DropListRespected,
     EquationsSurviveInWriting,
     ExactValuesSurviveInWriting,
+    AudioTxtIsPlain,
 )
 
 

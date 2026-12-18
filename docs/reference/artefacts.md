@@ -2,9 +2,9 @@
 icon: lucide/files
 ---
 
-# The four files
+# The five files
 
-One script, four views of it, and the differences are the point. A written companion that is a
+One script, five views of it, and the differences are the point. A written companion that is a
 transcript of the audio would be a worse document than either.
 
 ## `audio.md`
@@ -37,6 +37,13 @@ a small punctuation set — `. , ? ! : ; — ' -`.
 
     Every retrieval pause is *also* spoken — "take a few seconds" — so an engine that ignores
     break markers has still told the listener to take them.
+
+## `audio.txt`
+
+`audio.md` for any text-to-speech app that is not mimem's own: the same words, as plain paragraphs
+with no markup, no digits and no brackets. A blank line marks each pause, and each section title
+("Part two of three. Results.") stands in a paragraph of its own. UTF-8, LF line endings. Paste it
+into any text-to-speech app. Rule `TTS-06` checks it on every build.
 
 ## `study.md`
 

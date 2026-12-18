@@ -77,7 +77,7 @@ src/mimem/
   verify/      the grounding gate: numbers, years, names, directions
   elaborate/   stage 6 orchestration and its degradation paths
   plan/        beats, segmentation, the spacing scheduler, the duration budget
-  render/      audio.md, study.md, cards.json, manifest.json
+  render/      audio.md, audio.txt, study.md, cards.json, manifest.json
   lint/        text rules and script rules, the acceptance test
 ```
 

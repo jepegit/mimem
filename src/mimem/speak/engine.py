@@ -342,6 +342,9 @@ class EngineOptions:
     extra: dict[str, str] = field(default_factory=dict)
 
 
+#: The voice Piper uses when ``--voice`` is not given: a path to a downloaded ``.onnx`` file.
+PIPER_VOICE_ENV = "MIMEM_PIPER_VOICE"
+
 #: Every adapter, by the name ``--engine`` takes.
 ENGINES = ("silent", "sapi", "piper", "openai", "elevenlabs")
 
@@ -356,7 +359,9 @@ def create(name: str, options: EngineOptions | None = None) -> Engine:
     if name == "piper":
         # Piper's "voice" *is* its model file, so --voice and --model are the same argument
         # here. Accepting both spellings avoids a wrong-flag error that says nothing useful.
-        return PiperEngine(model=opts.model or opts.voice)
+        # Without either, MIMEM_PIPER_VOICE names the voice: the Docker image bakes one in
+        # and sets it, and piper-tts 1.x refuses to start with no model at all.
+        return PiperEngine(model=opts.model or opts.voice or os.environ.get(PIPER_VOICE_ENV))
     if name == "openai":
         engine = OpenAICompatibleEngine(api_key=opts.api_key)
         if opts.model:

@@ -16,6 +16,7 @@ from mimem.speak.elevenlabs import ElevenLabsEngine
 from mimem.speak.encode import ConversionError, OutputFormat, to_mp3
 from mimem.speak.engine import (
     ENGINES,
+    PIPER_VOICE_ENV,
     Engine,
     EngineError,
     EngineOptions,
@@ -32,6 +33,7 @@ __all__ = [
     "AUDIO_FILE",
     "CACHE_DIR",
     "ENGINES",
+    "PIPER_VOICE_ENV",
     "TIMINGS_FILE",
     "AudioError",
     "Clip",

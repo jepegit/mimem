@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from mimem.llm.reach import Check
+from mimem.speak import PIPER_VOICE_ENV
 
 #: Where programmes, uploads and the review log live.
 DATA_ENV = "MIMEM_DATA"
@@ -21,8 +22,6 @@ DEFAULT_DATA = Path("mimem-data")
 #: Which speech engine makes the MP3: ``piper``, ``silent``, or any other ``mimem speak`` engine.
 ENGINE_ENV = "MIMEM_ENGINE"
 
-#: The Piper voice model (``.onnx``). Piper's voice *is* its model file.
-PIPER_VOICE_ENV = "MIMEM_PIPER_VOICE"
 
 #: The upload cap from the goal's definition of done (check 2).
 MAX_UPLOAD_BYTES = 50 * 1024 * 1024

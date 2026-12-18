@@ -994,9 +994,9 @@ def doctor(
         # Pad the plain value before wrapping it in markup: the tags are zero-width on screen
         # and full-width to `format`, so padding the marked-up string misaligns every row.
         state = f"[{colour[check.state]}]{check.state.value:<14}[/]"
-        console.print(f"  {check.name:<11}{state}{check.detail}", highlight=False)
+        console.print(f"  {check.name:<13}{state}{check.detail}", highlight=False)
         if not check.ok and check.fix:
-            console.print(f"  {'':<11}[dim]-> {check.fix}[/]", highlight=False)
+            console.print(f"  {'':<13}[dim]-> {check.fix}[/]", highlight=False)
 
     if not live:
         console.print(

@@ -304,6 +304,16 @@ def test_piper_takes_its_model_from_either_flag() -> None:
     assert create("piper", EngineOptions(model="b.onnx")).fingerprint.endswith("b.onnx")
 
 
+def test_piper_falls_back_to_the_voice_named_in_the_environment(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The Docker image sets MIMEM_PIPER_VOICE; piper-tts 1.x will not start without a model."""
+    monkeypatch.setenv("MIMEM_PIPER_VOICE", "/opt/voice.onnx")
+    assert create("piper").fingerprint == "piper//opt/voice.onnx"
+    # An explicit flag still wins over the environment.
+    assert create("piper", EngineOptions(voice="a.onnx")).fingerprint == "piper/a.onnx"
+
+
 def test_the_openai_adapter_asks_for_wav() -> None:
     """The default is MP3, which does not concatenate."""
     import mimem.speak.engine as engine_module

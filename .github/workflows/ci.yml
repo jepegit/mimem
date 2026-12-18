@@ -69,3 +69,47 @@ jobs:
       - name: Build the documentation
         if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.13'
         run: uv run zensical build --clean
+
+  # Definition-of-done check 10 (docs/PLAN-app.md): the image builds, and the browser test runs
+  # checks 1 to 6 against it. The silent engine keeps the run fast and deterministic, and no
+  # Claude token is given, so this also proves the app works in local mode.
+  app:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the image
+        run: docker build -t mimem:ci .
+
+      - name: Report the image size
+        run: docker image ls mimem:ci --format 'Image size {{.Size}}' | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Start the app
+        run: |
+          docker run -d --name mimem -p 8000:8000 -e MIMEM_ENGINE=silent mimem:ci
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8000/health >/dev/null; then echo "healthy after ${i}s"; exit 0; fi
+            sleep 1
+          done
+          docker logs mimem
+          exit 1
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          python-version: "3.13"
+
+      - name: Install the browser test
+        run: |
+          uv sync --locked --extra dev --extra e2e
+          uv run playwright install --with-deps chromium
+
+      - name: Run checks 1 to 6 in a browser
+        env:
+          MIMEM_E2E_URL: http://127.0.0.1:8000
+        run: uv run pytest tests/e2e -v
+
+      - name: App logs
+        if: always()
+        run: docker logs mimem || true

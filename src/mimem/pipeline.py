@@ -142,7 +142,9 @@ def build_all(
         registry=registry,
         script=script,
         artefacts=artefacts,
-        lint=lint_all(Bundle(script, doc, artefacts.audio, artefacts.study), profile),
+        lint=lint_all(
+            Bundle(script, doc, artefacts.audio, artefacts.study, artefacts.audio_txt), profile
+        ),
         elaboration=elaboration,
         written=[*written, *(out_dir / name for name in INTERMEDIATE)],
     )
@@ -172,6 +174,8 @@ def replan(out_dir: Path, profile: Profile, listener: Listener | None = None) ->
         registry=registry,
         script=script,
         artefacts=artefacts,
-        lint=lint_all(Bundle(script, doc, artefacts.audio, artefacts.study), profile),
+        lint=lint_all(
+            Bundle(script, doc, artefacts.audio, artefacts.study, artefacts.audio_txt), profile
+        ),
         written=written,
     )

@@ -31,7 +31,7 @@ uv run mimem build paper.pdf --out out/paper --listener listener.yaml
 | `--fixtures` | Replay recorded elaborations from a directory instead of calling anything. |
 | `--budget` | Hard cap in US dollars, checked before each call. |
 
-Writes `audio.md`, `study.md`, `cards.json`, `manifest.json`, plus `doc.ir.json`,
+Writes `audio.md`, `audio.txt`, `study.md`, `cards.json`, `manifest.json`, plus `doc.ir.json`,
 `registry.json`, `script.json` and `drop-report.md` so that every intermediate stage is on disk.
 **Exits non-zero if the result breaks a design rule.**
 
@@ -134,7 +134,7 @@ is not one.
 uv run mimem render script.json -o out/paper
 ```
 
-Stage 8: the four artefacts, then lints the result.
+Stage 8: the five artefacts, then lints the result.
 
 ### `lint`
 

@@ -489,6 +489,14 @@ ARTEFACT_TRIGGERS: dict[str, Callable[[], Bundle]] = {
         audio="",
         study="The residual drift fell by a lot.",
     ),
+    # audio.txt with a heading marker and a digit in it.
+    "TTS-06": lambda: Bundle(
+        script=_script(segments=[[_beat("e1")]]),
+        doc=_doc([]),
+        audio="",
+        study="",
+        audio_txt="# Results\n\nThere were 3 cells.\n",
+    ),
 }
 
 
@@ -558,7 +566,7 @@ def test_every_trigger_fires(rule_class: type) -> None:
 
 def test_the_rule_count_is_what_the_docs_claim() -> None:
     """The README says the count; if that changes, the sentence changes with it."""
-    assert len(_rule_classes()) == 32
+    assert len(_rule_classes()) == 33
 
 
 def test_every_rule_is_registered() -> None:

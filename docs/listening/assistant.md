@@ -134,10 +134,11 @@ graph it, or delete it.
 
 | | |
 |---|---|
-| `~/mimem/programmes/<name>/` | One directory per programme: `audio.md`, `study.md`, `cards.json`, `manifest.json`, and every intermediate stage |
+| `~/mimem/programmes/<name>/` | One directory per programme: `audio.md`, `audio.txt`, `study.md`, `cards.json`, `manifest.json`, and every intermediate stage |
 | `~/mimem/reviews.jsonl` | Every answer you have given |
 | `MIMEM_WORKSPACE` | Set it to put all of that somewhere else |
 
+`audio.txt` is the plain-text copy of `audio.md` that you can paste into any text-to-speech app.
 `audio.md` is what you hand to a speech engine. mimem does not synthesise it yet — that is the
 next milestone — so for now: `say -f audio.md` on macOS, or paste it into a web reader.
 

@@ -55,7 +55,7 @@ def bundle(interphase_doc: Document, study_profile: Profile) -> Bundle:
     registry = build_registry(doc, Listener())
     script = plan(doc, registry, study_profile, Listener())
     artefacts = render(script, doc)
-    return Bundle(script, doc, artefacts.audio, artefacts.study)
+    return Bundle(script, doc, artefacts.audio, artefacts.study, artefacts.audio_txt)
 
 
 def _rule(rule_id: str, profile: Profile) -> ArtefactRule:
@@ -119,10 +119,18 @@ def _lose_a_value(bundle: Bundle) -> Bundle:
     raise AssertionError("the fixture has no value to lose")
 
 
+def _leave_markup_in_audio_txt(bundle: Bundle) -> Bundle:
+    """TTS-06: markdown, a bracket and a digit in the file an outside app will read aloud."""
+    assert bundle.audio_txt is not None
+    dirty = "## Results\n\n" + bundle.audio_txt + "\nSee *the note* [1].\n"
+    return Bundle(bundle.script, bundle.doc, bundle.audio, bundle.study, dirty)
+
+
 CASES: list[tuple[str, Mutator]] = [
     ("COH-01", _narrate_the_acknowledgements),
     ("MTH-04", _lose_the_equation),
     ("NUM-06", _lose_a_value),
+    ("TTS-06", _leave_markup_in_audio_txt),
 ]
 IDS = [case[0] for case in CASES]
 

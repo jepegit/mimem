@@ -14,7 +14,7 @@ uv run mimem build paper.pdf --out out/paper
 ```
 
 That is the whole pipeline: read the PDF, work out what is worth saying, decide how to say it,
-lay it out as a programme, write the four files, and check the result against ninety design
+lay it out as a programme, write the five files, and check the result against ninety design
 rules. It exits with an error if it broke one, so a bad script cannot be produced quietly.
 
 You will see something like this:
@@ -23,7 +23,7 @@ You will see something like this:
    dehyphenated: joined 12 hyphenated line breaks, kept 10 as real hyphens
    page_artifacts: marked 44 repeated header/footer blocks across 23 pages
    triage: keep 99, compress 37, transform 32, drop 74 (81% of words retained)
-wrote out/paper: audio.md, study.md, cards.json, manifest.json
+wrote out/paper: audio.md, audio.txt, study.md, cards.json, manifest.json
   21 sections, 50 segments, 411 beats, 68 prompts
   84.2 min against a 90.2 min budget at 155 wpm
   38 concepts come back at least once; 47 cards
@@ -54,7 +54,8 @@ mimem does not synthesise speech yet — that is Part 2. In the meantime, `audio
 that any engine will take:
 
 - **macOS**: `say -f out/paper/audio.md -o paper.aiff`
-- **ElevenLabs, or any web reader**: paste the file in. It is deliberately free of anything that
+- **ElevenLabs, or any web reader**: paste `audio.txt` (the same words, as plain paragraphs
+  with a blank line at each pause) in. It is deliberately free of anything that
   would trip an engine up.
 - **A local voice** (Piper, Kokoro): feed it the file directly.
 

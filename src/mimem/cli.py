@@ -361,8 +361,16 @@ def lint(
         study_file = target / "study.md" if target.is_dir() else None
         doc = _sibling_document(target)
         if doc is not None and study_file is not None and study_file.exists():
+            txt_file = target / "audio.txt"
             report = run_lint_all(
-                Bundle(script, doc, audio, study_file.read_text(encoding="utf-8")), profile
+                Bundle(
+                    script,
+                    doc,
+                    audio,
+                    study_file.read_text(encoding="utf-8"),
+                    txt_file.read_text(encoding="utf-8") if txt_file.exists() else None,
+                ),
+                profile,
             )
         else:
             report = run_lint_script(script, audio, profile)
@@ -492,7 +500,7 @@ def render(
     profile_name: Annotated[str, typer.Option("--profile", "-p")] = "study",
     check: Annotated[bool, typer.Option("--lint/--no-lint", help="lint the result")] = True,
 ) -> None:
-    """Stage 8: audio.md, study.md, cards.json and manifest.json."""
+    """Stage 8: audio.md, audio.txt, study.md, cards.json and manifest.json."""
     settings = Settings()
     script = _read_script(script_file)
     profile, _ = _profile_and_listener(profile_name, None, settings)
@@ -633,7 +641,9 @@ def build(
     _print_diagnostics(result.doc)
     if result.elaboration is not None:
         _print_elaboration(result.elaboration)
-    console.print(f"[green]wrote[/] {out_dir}: audio.md, study.md, cards.json, manifest.json")
+    console.print(
+        f"[green]wrote[/] {out_dir}: audio.md, audio.txt, study.md, cards.json, manifest.json"
+    )
     _print_script_summary(result.script, profile)
 
     _report_lint(result.lint)

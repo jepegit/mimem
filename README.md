@@ -67,12 +67,13 @@ uv run mimem build paper.pdf --out out/paper
 ```
 
 That is the whole pipeline: read the PDF, work out what is worth saying, decide how to say it,
-lay it out as a programme, write four files, and check the result against the thirty-two design rules
+lay it out as a programme, write five files, and check the result against the thirty-three design rules
 that can be checked mechanically — of ninety-three the programme is built to. It exits non-zero if it
 broke one, so a bad script cannot be produced quietly.
 
 <table>
 <tr><td><code>audio.md</code></td><td>What the speech engine says, and nothing else. No digits, no brackets, no citations.</td></tr>
+<tr><td><code>audio.txt</code></td><td>The same words as plain paragraphs, with a blank line at each pause. Paste it into any text-to-speech app.</td></tr>
 <tr><td><code>study.md</code></td><td>The written companion: the source sentence behind every beat, with its page.</td></tr>
 <tr><td><code>cards.json</code></td><td>The questions and answers, each with the span its answer came from.</td></tr>
 <tr><td><code>manifest.json</code></td><td>The audit trail: what each idea scored, when you met it, what was cut and why.</td></tr>

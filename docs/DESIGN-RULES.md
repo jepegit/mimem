@@ -461,6 +461,10 @@ re-rendered incrementally when one beat changes. *(planner)*
 text + break markers for ElevenLabs-class engines; SSML where supported). Engine choice must not
 change the *content*. *(planner)*
 
+**TTS-06** `audio.txt`, the plain-text copy of the narration for outside text-to-speech apps,
+contains no `#`, `*`, `[`, `]` or digit. It is built from the same chunks as the audio, with a
+blank line at each pause. *(lint; added with the file, not after a corpus finding)*
+
 ---
 
 ## 10. Machine-checkable summary
@@ -483,7 +487,7 @@ ANA-01  analogy states its limit        GRD-01   beats have spans or are typed g
 COH-01  drop list respected             GRD-03   numbers/names/directions verified
 ```
 
-All twenty-eight are implemented. `mimem lint` runs them, `mimem build` exits non-zero on an
+The twenty-eight above are implemented, as is `TTS-06`. `mimem lint` runs them, `mimem build` exits non-zero on an
 error, and CI runs both on every pull request.
 
 Each lint rule ships with a passing and a failing example, so the rules stay honest as the

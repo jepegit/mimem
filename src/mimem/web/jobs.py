@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any
 
 from mimem.assistant.workspace import Workspace, slugify
-from mimem.config import Expertise, Listener, Settings, load_listener, load_profile
+from mimem.config import Expertise, Listener, Profile, Settings, load_listener, load_profile
 from mimem.elaborate import plan_requests
 from mimem.fieldreport import write_field_report
 from mimem.llm import Cached, Client
@@ -81,6 +81,9 @@ class JobOptions:
     engine: str | None = None
     voice: str | None = None
     voice_name: str | None = None
+    #: Experimental: let Claude describe each figure aloud. Off unless the listener asks, because
+    #: a misread plot is a mistake nobody can hear.
+    describe_figures: bool = False
 
 
 @dataclass
@@ -237,6 +240,14 @@ def listener_for(options: JobOptions) -> Listener:
     return listener.model_copy(update=update) if update else listener
 
 
+def _with_figures(profile: Profile, describe: bool) -> Profile:
+    """The profile with figure descriptions switched on or off, as the form asked."""
+    wanted = profile.model_copy(deep=True)
+    wanted.elaboration.modes["figure"] = "prefer" if describe else "off"
+    wanted.elaboration.keep_described_figures = describe
+    return wanted
+
+
 class JobRunner:
     """The single worker. ``submit`` queues; the thread (or ``run_pending``) builds."""
 
@@ -319,7 +330,9 @@ class JobRunner:
 
     def _build(self, job: Job) -> None:
         directory = self.store.directory(job.id)
-        profile = load_profile(job.options.profile, Settings())
+        profile = _with_figures(
+            load_profile(job.options.profile, Settings()), job.options.describe_figures
+        )
         listener = listener_for(job.options)
         client = self._client(job)
         self.store.save(job)

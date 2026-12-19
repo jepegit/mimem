@@ -177,7 +177,11 @@ def plan(
         profile.duration_multiplier,
         profile.duration_floor_seconds,
     )
-    enforce(script, script.budget_seconds)
+    enforce(
+        script,
+        script.budget_seconds,
+        keep_described_figures=profile.elaboration.keep_described_figures,
+    )
 
     # 13. re-check the segment sizes, and say how long the finished programme actually is.
     _split_oversized(ctx, script)

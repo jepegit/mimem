@@ -222,8 +222,9 @@ def _requests(
     # falls back to DEFAULT_IMAGE_TOKENS, which is deliberately generous rather than optimistic.
     from mimem.elaborate.figures import figure_tasks
 
-    for task in figure_tasks(doc):
-        yield tasks.figure(task.caption, task.references, document)
+    if profile.elaboration.mode_for("figure") != Mode.OFF:
+        for task in figure_tasks(doc):
+            yield tasks.figure(task.caption, task.references, document)
 
     # Sentence splits, which are the one task whose count scales with the length of the paper
     # rather than with the number of concepts -- so a dry run that did not price them was
@@ -344,7 +345,9 @@ def elaborate(
             mode=modes["analogy"],
         )
 
-    _describe_figures(report, client, doc, document, out_dir, model=model, progress=progress)
+    # ``figure: off`` was accepted in a profile and ignored here, so it still spent the calls.
+    if modes["figure"] is not Mode.OFF:
+        _describe_figures(report, client, doc, document, out_dir, model=model, progress=progress)
     _split_sentences(
         report,
         client,
@@ -439,10 +442,10 @@ def _describe_figures(
         request = tasks.figure(task.caption, task.references, document, image)
         if model:
             request = replace(request, model=model)
-        if progress is not None:
-            progress("figure", task.label or "a figure")
-        report._count(report.attempted, "figure")
         label = f"figure {task.number}" if task.number else "a figure"
+        if progress is not None:
+            progress("figure", label)
+        report._count(report.attempted, "figure")
         try:
             report.ledger.check(report.ledger.upcoming(request))
             response = client.complete(request)

@@ -16,7 +16,7 @@ which is exactly the silent-content-loss failure rule ``COH-05`` exists to preve
 
 from __future__ import annotations
 
-from mimem.ir import BeatType, DropRecord, Script, Section
+from mimem.ir import Beat, BeatType, DropRecord, Script, Section
 
 #: Cut in this order (rule DUR-02). Each entry is the beat type and the rule that authorises it.
 #:
@@ -66,12 +66,17 @@ def budget_seconds(
     return max(straight_read_seconds * multiplier, floor_seconds)
 
 
-def enforce(script: Script, budget: float) -> list[DropRecord]:
+def enforce(
+    script: Script, budget: float, *, keep_described_figures: bool = False
+) -> list[DropRecord]:
     """Drop beats in the ``DUR-02`` order until the plan fits, and record every removal.
 
     Mutates ``script``, and records every removal on it: rule COH-05 says a drop is never
     silent, and leaving that to the caller means one caller eventually forgets. The records are
     returned as well, for a caller that wants to report them immediately.
+
+    ``keep_described_figures`` spares the figures a model has described, for a listener who asked
+    for them; a bare "there's a figure here" is still cut.
     """
     dropped: list[DropRecord] = []
     if script.est_seconds <= budget:
@@ -87,7 +92,8 @@ def enforce(script: Script, budget: float) -> list[DropRecord]:
                     return dropped
                 keep = []
                 for beat in segment.beats:
-                    if beat.type is beat_type and script.est_seconds > budget:
+                    spared = keep_described_figures and _is_description(beat)
+                    if beat.type is beat_type and not spared and script.est_seconds > budget:
                         dropped.append(
                             DropRecord(
                                 beat_id=beat.id,
@@ -112,6 +118,10 @@ def enforce(script: Script, budget: float) -> list[DropRecord]:
             "allows; exposition is never cut to fit a clock"
         )
     return dropped
+
+
+def _is_description(beat: Beat) -> bool:
+    return beat.type is BeatType.FIGURE and beat.provenance is not None
 
 
 def _sections_by_length(script: Script) -> list[Section]:

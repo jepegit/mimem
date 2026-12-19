@@ -68,6 +68,7 @@ audio { width: 100%; }
 /* White behind the picture in dark mode too: crops are cut from a white page. */
 .paper-figure img { display: block; max-width: 100%; height: auto; background: #fff; border: 1px solid var(--line); border-radius: 4px; }
 .paper-figure figcaption { font-size: 0.92rem; margin-top: 0.4rem; }
+.paper-figure .described { font-size: 0.92rem; margin: 0.5rem 0 0; padding-left: 0.6rem; border-left: 3px solid var(--accent); }
 .paper-figure .hint { margin: 0.25rem 0 0; }
 #now-showing { margin: 0.75rem 0; }
 #now-showing img { max-height: 26rem; width: auto; }

@@ -11,14 +11,28 @@ a 0.09% sliver "substantial at ~23%".
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from mimem.config import Profile
+from mimem.elaborate import elaborate, plan_requests
 from mimem.elaborate import figures as fig
-from mimem.ir import Block, BlockKind, Document, SourceMeta
+from mimem.ir import (
+    Block,
+    BlockKind,
+    ConceptRegistry,
+    Document,
+    Script,
+    Section,
+    Segment,
+    SourceMeta,
+)
+from mimem.llm.client import BaseClient, Request, Response
 from mimem.llm.cost import PNG_MAGIC
 from mimem.llm.schemas import FigureOut
 from mimem.plan.beats import BeatFactory, exposition_beats
+from mimem.plan.budget import enforce
 
 CAPTION = "Figure 3. Gas production composition and volume percentage of four samples."
 REFERENCE = "Gas signals serve as the earliest precursor for battery thermal runaway."
@@ -373,3 +387,51 @@ def test_a_figure_is_never_moved_backwards() -> None:
         Block(id="p1", kind=BlockKind.PARAGRAPH, text="Figure 3 shows it.", order=1),
     ]
     assert [b.id for b in _place_figures(blocks)] == ["c1", "p1"]
+
+
+# -- switching it on and off, and keeping what was asked for -----------------------------------
+
+
+class _Describer(BaseClient):
+    """Describes every figure, and counts how often it was asked."""
+
+    def __init__(self) -> None:
+        self.asked = 0
+
+    def complete(self, request: Request) -> Response:
+        self.asked += 1
+        return Response(data=_compliant(), model="fake")
+
+
+@pytest.mark.parametrize(("mode", "calls"), [("prefer", 1), ("off", 0)])
+def test_a_profile_can_switch_figure_descriptions_off(
+    tmp_path: Path, mode: str, calls: int
+) -> None:
+    """``figure: off`` used to be accepted and ignored, and spent the calls anyway."""
+    doc = _doc()
+    doc.block("c1").attrs["caption"]["image"] = "figure-3.png"
+    (tmp_path / "figure-3.png").write_bytes(b"png")
+    profile = Profile(name="study")
+    profile.elaboration.modes["figure"] = mode
+    client = _Describer()
+    elaborate(doc, ConceptRegistry(doc_id="d1"), profile, client=client, out_dir=tmp_path)
+    assert client.asked == calls
+    planned = plan_requests(doc, ConceptRegistry(doc_id="d1"), profile).by_task
+    assert planned.get("figure", 0) == calls
+
+
+@pytest.mark.parametrize("keep", [True, False])
+def test_a_description_somebody_asked_for_is_not_cut_for_time(study: Profile, keep: bool) -> None:
+    """A skim cuts every figure, so the calls were spent on sentences nobody heard (DUR-02)."""
+    factory = BeatFactory(profile=study)
+    described = exposition_beats(_doc(described=True).block("c1"), factory, {})
+    bare = exposition_beats(_doc().block("c1"), factory, {})
+    segment = Segment(id="g", section_id="s", beats=[*described, *bare])
+    script = Script(
+        doc_id="d1",
+        source=SourceMeta(format="pdf"),
+        sections=[Section(id="s", title="S", segments=[segment])],
+    )
+    dropped = enforce(script, 0.0, keep_described_figures=keep)
+    assert segment.beats == (described if keep else [])
+    assert len(dropped) == (1 if keep else 2), "whatever is cut is still recorded"

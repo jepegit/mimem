@@ -67,6 +67,7 @@
     <figure class="paper-figure"{% if playable and f.start is not none %} data-at="{{ '%.3f' % f.start }}"{% endif %}>
       <a href="{{ src }}" target="_blank"><img src="{{ src }}" alt="{{ f.alt }}" loading="lazy"{% if f.width and f.height %} width="{{ f.width }}" height="{{ f.height }}"{% endif %}></a>
       <figcaption>{{ f.caption or f.label }}</figcaption>
+      {% if f.described %}<p class="described"><strong>Claude’s description (experimental), as read aloud:</strong> {{ f.described }}</p>{% endif %}
       <p class="hint">{{ f.label }}{% if f.page %}, page {{ f.page }}{% endif %}{% if playable and f.start is not none %} ·
         <a class="seek" href="/programmes/{{ job.id }}/play#t={{ '%.2f' % f.start }}" data-start="{{ '%.3f' % f.start }}">{{ "Play from" if f.mentioned else "Play the nearest passage," }} {{ '%d:%02d' % ((f.start // 60) | int, (f.start % 60) | int) }}</a>{% endif %}</p>
     </figure>

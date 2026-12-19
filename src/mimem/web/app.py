@@ -140,6 +140,7 @@ def create_app(settings: WebSettings | None = None) -> FastAPI:
         ai: Annotated[str, Form()] = "off",
         budget: Annotated[int, Form(ge=1, le=1000)] = 60,
         voice: Annotated[str, Form()] = DEFAULT,
+        describe_figures: Annotated[str, Form()] = "off",
     ) -> Response:
         # Off the event loop: an expired list means a request to ElevenLabs, and a slow one
         # would otherwise stop every other page while it ran.
@@ -196,6 +197,7 @@ def create_app(settings: WebSettings | None = None) -> FastAPI:
             engine=chosen.engine,
             voice=chosen.voice,
             voice_name=chosen.label,
+            describe_figures=describe_figures == "on",
         )
         job = store.create(name, bytes(data), options)
         runner.submit(job.id)

@@ -51,6 +51,11 @@ here, and question cards to study later.</p>
     </div>
     <label for="budget">Most Claude calls for this build</label>
     <input id="budget" name="budget" type="number" min="1" max="1000" value="{{ default_budget }}">
+    <div class="choice">
+      <input type="checkbox" id="describe_figures" name="describe_figures" value="on" aria-describedby="figures-why">
+      <label for="describe_figures">Describe the figures aloud (experimental)</label>
+    </div>
+    <p class="hint" id="figures-why">Only with AI on. Claude looks at each figure in a PDF and says what it shows, for about one more call per figure. It can misread a plot, so check the description beside the picture on the result page.</p>
     <p class="hint">Claude: {{ claude.detail }}</p>
     {% else %}
     <div class="choice">

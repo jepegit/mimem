@@ -151,6 +151,9 @@ play**, with a button that opens the result. If it failed, the reason is shown h
   the figure it has reached also appears under the player, and the link by a figure jumps the
   player to it. A programme that doesn't mention a figure aloud (`skim` mentions none) shows it at
   the nearest passage instead, and the link says so.
+- **Recap**: **Make a recap** asks Claude for two or three minutes to come back to once you have
+  heard the paper: a few questions with time to answer, then what else to keep. It is separate
+  audio in the programme's voice, and the zip includes it.
 - **Download**: `audio.txt` is the one to give an outside text-to-speech app (plain paragraphs,
   no markup, no digits). `audio.md` is mimem's own script, `study.md` the written companion,
   `cards.json` the questions, the MP3, and a zip of everything, with the figures. [What each file

@@ -202,7 +202,9 @@ def _study_brief(script: Script) -> list[str]:
     """
     number: dict[str, int] = {}
     quoted: list[str] = []
-    out = ["\nAn AI wrote this brief. The numbers in brackets are the paragraphs at the end.\n"]
+    out = [
+        "\nAn AI wrote this from the paper. The numbers in brackets are the paragraphs at the end.\n"
+    ]
     for section in script.sections:
         out.append(f"\n## {section.title}\n")
         for beat in section.beats():

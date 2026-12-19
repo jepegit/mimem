@@ -121,6 +121,11 @@ class BriefPoint(Out):
         min_length=1, max_length=6, description="numbers of the paragraphs that say this"
     )
 
+    @property
+    def claim(self) -> str:
+        """Everything here that asserts something, for the grounding check."""
+        return self.text
+
 
 class BriefOut(Out):
     """A whole paper in about five minutes (:mod:`mimem.brief`).
@@ -136,6 +141,24 @@ class BriefOut(Out):
     limits: list[BriefPoint] = Field(
         default_factory=list, max_length=8, description="limits the paper itself states"
     )
+
+
+class RecapQuestion(BriefPoint):
+    """A question, with ``text`` as its answer (rules RET-01, RET-04)."""
+
+    question: str = Field(min_length=1, max_length=200)
+
+    @property
+    def claim(self) -> str:
+        # "What made the error fall by 40%?" states a number as surely as its answer does.
+        return f"{self.question} {self.text}"
+
+
+class RecapOut(Out):
+    """A paper the listener has already heard, in two or three minutes (:mod:`mimem.recap`)."""
+
+    questions: list[RecapQuestion] = Field(min_length=1, max_length=4)
+    points: list[BriefPoint] = Field(min_length=1, max_length=8)
 
 
 class VerifyOut(Out):

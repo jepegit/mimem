@@ -31,6 +31,7 @@ from mimem.llm.schemas import (
     CompressOut,
     FigureOut,
     GlossOut,
+    RecapOut,
     SplitOut,
     VerifyOut,
     WhyOut,
@@ -316,6 +317,22 @@ data, that is low confidence, and low confidence means the description will not 
     )
 
 
+#: What a brief and a recap are both told, because both are checked the same way.
+_CITED = """\
+Every paragraph of the paper has a number in square brackets. For each point, list in `sources`
+the numbers of the paragraphs that say it. Every number and every direction (higher, lower, more,
+less) in a point is checked against exactly those paragraphs, and a point that fails is left out.
+
+One exception to the house style: write every number in digits, exactly as the paper writes it,
+with its unit. Do not round, convert or calculate, and do not spell numbers out. Use few of them:
+only the ones the listener would want to repeat to a colleague.
+
+Say "the authors" or "they", not "we". Name a thing in words the first time, rather than by an
+abbreviation, and leave out abbreviations you do not need again. Begin each point with a noun,
+not with "it" or "this". No brackets, no lists inside a point, no paragraph numbers in the text.
+"""
+
+
 def brief(document: str, words: int, listener: Listener | None = None) -> Request:
     """The whole paper in a few minutes (:mod:`mimem.brief`).
 
@@ -338,18 +355,7 @@ Four parts, each a list of points of one or two sentences that follow on from ea
 - limits: the limits and open questions the paper itself states. About 20%. If it states none,
   leave this empty; do not supply your own.
 
-Every paragraph of the paper has a number in square brackets. For each point, list in `sources`
-the numbers of the paragraphs that say it. Every number and every direction (higher, lower, more,
-less) in a point is checked against exactly those paragraphs, and a point that fails is left out.
-
-One exception to the house style: write every number in digits, exactly as the paper writes it,
-with its unit. Do not round, convert or calculate, and do not spell numbers out. Use few of them:
-only the ones the listener would want to repeat to a colleague.
-
-Say "the authors" or "they", not "we". Name a thing in words the first time, rather than by an
-abbreviation, and leave out abbreviations you do not need again. Begin each point with a noun,
-not with "it" or "this". No brackets, no lists inside a point, no paragraph numbers in the text.
-"""
+{_CITED}"""
     return Request(
         task="brief",
         system=SYSTEM,
@@ -358,6 +364,38 @@ not with "it" or "this". No brackets, no lists inside a point, no paragraph numb
         schema=BriefOut,
         effort=EFFORT_HIGH,
         max_tokens=8000,
+    )
+
+
+def recap(document: str, words: int, listener: Listener | None = None) -> Request:
+    """The short version for somebody who has heard the paper (:mod:`mimem.recap`).
+
+    *Degrades to:* nothing, as :func:`brief` does.
+    """
+    instruction = f"""\
+Write a spoken recap of this paper for someone who listened to all of it some days ago and wants
+to keep it. Aim for about {words} words in all, questions and answers included.
+
+{_listener_note(listener)}
+
+Two parts:
+- questions: 3 questions, the most important first. Ask for the paper's main finding, for the
+  idea or method that makes it work, and for one thing that is easy to get wrong or forget. Each
+  must be answerable from memory by someone who understood the paper, without knowing a number by
+  heart. `question` is one short sentence that says enough to know which thing is meant and does
+  not give the answer away. `text` is the answer, in one or two sentences.
+- points: 4 to 6 other things worth keeping, one or two sentences each, that follow on from each
+  other. Do not repeat what the answers already say. End with the main limit the paper states.
+
+{_CITED}"""
+    return Request(
+        task="recap",
+        system=SYSTEM,
+        document=document,
+        instruction=instruction,
+        schema=RecapOut,
+        effort=EFFORT_HIGH,
+        max_tokens=6000,
     )
 
 

@@ -38,8 +38,8 @@ class ScriptRule(ABC):
     id: str
     description: str
     severity: Severity = Severity.ERROR
-    #: True for a rule about questions, which a brief does not ask. It is then reported as not
-    #: checked, rather than as passed.
+    #: True for a rule about a question in every section, which a brief or a recap does not have.
+    #: It is then reported as not checked, rather than as passed.
     needs_questions: bool = False
 
     def __init__(self, profile: Profile | None = None) -> None:

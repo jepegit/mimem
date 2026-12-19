@@ -79,6 +79,24 @@ paste into a coding agent. The report quotes the paper, so check it before shari
 It changes nothing else in the build. How to act on one: [Supporting a new
 field](../building/new-fields.md).
 
+## `corpus`
+
+Build every paper in a folder and rank what went wrong across all of them.
+
+```bash
+uv run mimem corpus                       # local/corpus -> local/corpus-runs
+uv run mimem corpus papers/ --out runs/ --top 5
+```
+
+Builds each PDF, EPUB, Markdown or text file under the folder (subfolders included) in local
+mode, writes its field report, and merges the findings by category into `corpus-report.md` and
+`corpus-report.json`, ranked by how many papers each one hits. Papers that fail to build are a
+finding of their own. Each run is also saved under `history/`, and the next run marks every
+finding *new* or *persisting* and lists the ones that are gone. `--top` sets how many findings go
+in the brief for the fixing step. Both default folders are under the gitignored `local/`,
+because the papers are copyrighted and the report quotes them. The loop around it:
+[Improving mimem from a folder of papers](../building/corpus.md).
+
 ## The stages, individually
 
 ### `ingest`

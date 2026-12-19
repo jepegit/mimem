@@ -185,3 +185,18 @@ def elaborated_script(interphase_doc: Document, study_profile: Profile) -> Scrip
     )
     concept.why = Elaboration(text=ELABORATION["why"], generated_by="fixture", verified=True)
     return plan(interphase_doc, registry, study_profile, Listener())
+
+
+@pytest.fixture(autouse=True)
+def _no_real_claude_cli(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`mimem doctor` surveys the claude-code route; tests must not depend on this machine.
+
+    Without this, `survey()` would start the real `claude auth status` wherever a CLI happens to
+    be installed, and the row's state would change with who ran the suite.
+    """
+    from mimem.llm.reach import Check, State
+
+    monkeypatch.setattr(
+        "mimem.llm.reach._claude_status",
+        lambda: Check("text generation", "claude-code", State.NOT_INSTALLED, "stubbed", "stub"),
+    )

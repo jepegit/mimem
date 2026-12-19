@@ -43,6 +43,9 @@ class State(StrEnum):
     CONFIGURED = "configured"
     MISSING_KEY = "no key"
     NOT_INSTALLED = "missing"
+    #: Installed, and the login is absent or refused. Distinct from a missing key because the
+    #: fix is a command to run, not a secret to find.
+    NOT_LOGGED_IN = "not logged in"
     UNREACHABLE = "unreachable"
     #: The key is valid and the account cannot pay. A distinct state because it is distinctly
     #: fixable, and because "failed" sent the first real key this project ever saw to the same
@@ -139,6 +142,8 @@ def _text_checks() -> Iterator[Check]:
             "text generation", "openai", State.MISSING_KEY, "", "export OPENAI_API_KEY=sk-..."
         )
 
+    yield _claude_status()
+
     running = [name for name, url in LOCAL_BASE_URLS.items() if port_open(url)]
     if running:
         found = ", ".join(f"{n} on {urlparse(LOCAL_BASE_URLS[n]).port}" for n in running)
@@ -158,6 +163,13 @@ def _text_checks() -> Iterator[Check]:
             f"nothing listening on {ports}",
             "ollama serve   (or start LM Studio / llama-server / vLLM)",
         )
+
+
+def _claude_status() -> Check:
+    """The Claude Code subscription route. A wrapper so tests can keep a bare machine bare."""
+    from mimem.llm.claude_code import status
+
+    return status()
 
 
 def _speech_checks() -> Iterator[Check]:
@@ -271,6 +283,16 @@ def probe(check: Check, *, model: str | None = None) -> Check:
     try:
         detail = _ping(check.name, model)
     except (LLMUnavailableError, LLMRefusedError) as exc:
+        from mimem.llm.claude_code import ClaudeCodeUnavailableError
+
+        if isinstance(exc, ClaudeCodeUnavailableError) and exc.kind in {
+            "not logged in",
+            "invalid token",
+            "usage limit",
+        }:
+            # Which of the three is in the detail; the state says "fix the login".
+            state = State.NO_CREDIT if exc.kind == "usage limit" else State.NOT_LOGGED_IN
+            return Check(check.group, check.name, state, _one_line(str(exc), 160), exc.fix)
         return _from_failure(check, exc, State.UNREACHABLE)
     except Exception as exc:
         return _from_failure(check, exc, State.FAILED)
@@ -329,6 +351,13 @@ def _ping(name: str, model: str | None) -> str:
         client = AnthropicClient(model=model or DEFAULT_MODEL)
         response = client.complete(request)
         return f"answered as {response.model}"
+
+    if name == "claude-code":
+        from mimem.llm.claude_code import ClaudeCodeClient
+
+        cc = ClaudeCodeClient(model=model)
+        response = cc.complete(request)
+        return f"answered as {response.model} in {response.seconds:.1f}s (subscription)"
 
     from mimem.llm.openai import OpenAICompatibleClient
 

@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Study{% endblock %}
+{% block main %}
+<h1>Study</h1>
+
+<section aria-labelledby="status-h" class="status-box">
+  <h2 id="status-h">Your reviewing</h2>
+  <dl class="totals">
+    <dt>Answers recorded</dt><dd id="answers-recorded">{{ status.answers_recorded }}</dd>
+    <dt>Cards started</dt><dd id="cards-started">{{ status.cards_started }}</dd>
+    <dt>Accuracy</dt><dd id="accuracy">{% if status.accuracy is none %}no answers yet{% else %}{{ (status.accuracy * 100) | round | int }}%{% endif %}</dd>
+    <dt>Due today</dt><dd id="due-now">{{ status.due_now }}</dd>
+  </dl>
+  <p class="hint">{{ total_cards }} cards across your programmes; {{ counts.due }} due for review, {{ counts.new }} not seen yet.</p>
+</section>
+
+{% if graded %}<p class="banner info" role="status">Recorded. That card comes back on {{ graded }}.</p>{% endif %}
+
+{% if question %}
+<section aria-labelledby="q-h" class="card">
+  <h2 id="q-h">{{ question.subject or "Question" }}</h2>
+  <p class="prompt" id="prompt">{{ question.prompt }}</p>
+  <p class="hint">Answer it in your head first.{% if question.seen_before %} You have seen this one before.{% endif %}</p>
+  <details id="reveal">
+    <summary>Reveal the answer</summary>
+    <p class="answer" id="answer">{{ question.answer }}</p>
+    <form action="/study/grade" method="post" class="grade">
+      <input type="hidden" name="card_id" value="{{ question.card_id }}">
+      <input type="hidden" name="programme_id" value="{{ question.programme_id }}">
+      <input type="hidden" name="concept_id" value="{{ question.concept_id or '' }}">
+      <button type="submit" name="correct" value="yes" id="grade-right">I had it</button>
+      <button type="submit" name="correct" value="no" id="grade-wrong">I did not</button>
+    </form>
+  </details>
+</section>
+{% else %}
+<p id="nothing-due">Nothing is due. {% if total_cards == 0 %}Build a programme first: its cards appear here.{% else %}Come back tomorrow.{% endif %}</p>
+{% endif %}
+{% endblock %}

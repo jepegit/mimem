@@ -8,6 +8,7 @@ every task degrades along a documented path.
 
 from mimem.llm import tasks
 from mimem.llm.cache import Cached, CacheStats
+from mimem.llm.claude_code import ClaudeCodeClient
 from mimem.llm.client import (
     DEFAULT_MODEL,
     AnthropicClient,
@@ -24,6 +25,7 @@ from mimem.llm.client import (
 )
 from mimem.llm.cost import BudgetExceededError, Ledger, Plan, estimate, estimate_tokens
 from mimem.llm.openai import OpenAICompatibleClient
+from mimem.llm.providers import PROVIDERS, ProviderError, make_live_client
 from mimem.llm.reach import Check, State, survey
 from mimem.llm.schemas import (
     AnalogyOut,
@@ -37,6 +39,7 @@ from mimem.llm.schemas import (
 
 __all__ = [
     "DEFAULT_MODEL",
+    "PROVIDERS",
     "AnalogyOut",
     "AnchorOut",
     "AnthropicClient",
@@ -45,6 +48,7 @@ __all__ = [
     "CacheStats",
     "Cached",
     "Check",
+    "ClaudeCodeClient",
     "Client",
     "CompressOut",
     "FigureOut",
@@ -56,6 +60,7 @@ __all__ = [
     "NullClient",
     "OpenAICompatibleClient",
     "Plan",
+    "ProviderError",
     "RecordingClient",
     "Request",
     "Response",
@@ -65,6 +70,7 @@ __all__ = [
     "WhyOut",
     "estimate",
     "estimate_tokens",
+    "make_live_client",
     "survey",
     "tasks",
 ]

@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Library{% endblock %}
+{% block main %}
+<h1>Library</h1>
+{% if jobs %}
+<table class="library">
+  <caption>Every programme in this data directory, newest first</caption>
+  <thead><tr><th scope="col">Programme</th><th scope="col">Status</th><th scope="col">Uploaded</th><th scope="col">Length</th><th scope="col">Lint</th><th scope="col">AI</th></tr></thead>
+  <tbody>
+  {% for job in jobs %}
+  <tr>
+    <td><a href="{{ '/programmes/' ~ job.id if job.done else '/jobs/' ~ job.id }}">{{ job.title or job.source }}</a><br><span class="hint">{{ job.source }}</span></td>
+    <td class="status-{{ job.status }}">{{ job.status }}</td>
+    <td>{{ job.created }}</td>
+    <td>{% if job.minutes is not none %}{{ job.minutes }} min{% else %}–{% endif %}</td>
+    <td>{% if job.lint_errors is none %}unchecked{% else %}{{ job.lint_errors }} errors, {{ job.lint_warnings }} warnings{% endif %}</td>
+    <td>{{ job.provider or "off" }}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p>Nothing here yet. <a href="/">Upload a document</a>.</p>
+{% endif %}
+{% endblock %}

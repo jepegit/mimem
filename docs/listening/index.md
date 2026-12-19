@@ -47,6 +47,12 @@ This is the file you feed to a voice.
 </div>
 
 <div markdown>
+### :lucide-file-text: `audio.txt`
+The same words as `audio.md`, as plain paragraphs with no markup, and a blank line wherever the
+programme pauses. Paste it into any text-to-speech app.
+</div>
+
+<div markdown>
 ### :lucide-notebook-pen: `study.md`
 The written companion: the source sentence behind every beat, the exact numbers the audio had to
 spell out, and the page each claim came from.

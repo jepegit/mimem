@@ -14,6 +14,7 @@ nav = [
   { "Home" = "index.md" },
   { "Listening" = [
     "listening/index.md",
+    "listening/app.md",
     "listening/assistant.md",
     "listening/install.md",
     "listening/first-paper.md",
@@ -23,6 +24,7 @@ nav = [
   { "Using a model" = [
     "ai/index.md",
     "ai/no-key.md",
+    "ai/claude-code.md",
     "ai/local.md",
     "ai/api.md",
   ] },
@@ -40,11 +42,14 @@ nav = [
     "building/index.md",
     "building/stages.md",
     "building/extending.md",
+    "building/new-fields.md",
+    "building/web.md",
     "DESIGN-RULES.md",
     "PLAN-part1.md",
     "PLAN-assistant.md",
     "PLAN-figures.md",
     "PLAN-ai.md",
+    "PLAN-app.md",
   ] },
   { "Reference" = [
     "reference/cli.md",

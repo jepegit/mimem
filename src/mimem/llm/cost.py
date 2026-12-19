@@ -141,10 +141,22 @@ class Ledger:
     spent: float = 0.0
     calls: int = 0
     cached_reads: int = 0
+    #: What ``cap`` is measured in: ``"dollars"``, or ``"calls"`` for a subscription provider
+    #: (``claude-code``), which has no dollar cost to cap -- its limit is the plan's usage.
+    unit: str = "dollars"
+    #: Per task: calls, seconds and schema retries. Filled for every live response; it is
+    #: the manifest's account of what a subscription run used.
+    by_task: dict[str, dict[str, float]] = field(default_factory=dict)
 
-    def record(self, response: Response) -> None:
+    def record(self, response: Response, task: str = "") -> None:
         if not response.billable:
             return
+        stats = self.by_task.setdefault(
+            task or "unknown", {"calls": 0, "seconds": 0.0, "schema_retries": 0}
+        )
+        stats["calls"] += response.attempts
+        stats["seconds"] = round(stats["seconds"] + response.seconds, 3)
+        stats["schema_retries"] += response.schema_retries
         input_price, output_price = price_for(response.model)
         fresh = max(0, response.input_tokens - response.cached_tokens)
         self.spent += (
@@ -152,18 +164,48 @@ class Ledger:
             + response.cached_tokens * input_price * CACHE_READ_FACTOR
             + response.output_tokens * output_price
         ) / 1_000_000
-        self.calls += 1
+        self.calls += response.attempts
         self.cached_reads += response.cached_tokens
 
     def check(self, upcoming: float = 0.0) -> None:
-        """Raise before spending, not after."""
+        """Raise before spending, not after.
+
+        In ``calls`` mode ``upcoming`` is a number of calls. A request can overshoot the cap by
+        its own schema retries (at most two extra calls), because they are decided mid-request.
+        """
+        if self.unit == "calls":
+            if self.cap is not None and self.calls + upcoming > self.cap:
+                raise BudgetExceededError(
+                    f"this build would make {self.calls + upcoming:.0f} Claude call(s), over the "
+                    f"{self.cap:.0f}-call cap; raise --budget or use --local"
+                )
+            return
         if self.cap is not None and self.spent + upcoming > self.cap:
             raise BudgetExceededError(
                 f"this build would spend ${self.spent + upcoming:.2f}, over the "
                 f"${self.cap:.2f} cap; raise --budget or use --local"
             )
 
+    def upcoming(self, request: Request) -> float:
+        """What the next request adds against the cap, in this ledger's unit."""
+        return 1.0 if self.unit == "calls" else estimate(request)
+
     def summary(self) -> str:
         if not self.calls:
             return "no billable calls"
+        if self.unit == "calls":
+            seconds = sum(t["seconds"] for t in self.by_task.values())
+            return f"{self.calls} call(s), {seconds:.0f}s (subscription; no dollar cost)"
         return f"{self.calls} call(s), ${self.spent:.2f} spent, {self.cached_reads} cached tokens"
+
+
+def budget_unit(client: object) -> str:
+    """``"calls"`` or ``"dollars"``, looking through wrappers (cache, recorder) to the transport."""
+    seen = 0
+    while client is not None and seen < 8:
+        unit = getattr(client, "budget_unit", None)
+        if isinstance(unit, str):
+            return unit
+        client = getattr(client, "inner", None)
+        seen += 1
+    return "dollars"

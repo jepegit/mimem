@@ -23,15 +23,15 @@ uv run mimem build paper.pdf --out out/paper --listener listener.yaml
 | `--profile`, `-p` | `skim`, `study` (default) or `drill`. |
 | `--listener` | Your `listener.yaml`. The single biggest quality lever. |
 | `--llm` / `--local` | Call a model for stage 6, or skip it. Default `--local`. |
-| `--provider` | With `--llm`: `anthropic` (default), `openai` or `local`. |
+| `--provider` | With `--llm`: `anthropic` (default), `openai`, `local` or `claude-code` ([your subscription](../ai/claude-code.md)). |
 | `--base-url` | For `--provider openai` or `local`; any compatible server. |
 | `--speak` | Also synthesise audio, with the named engine. |
 | `--voice` | The engine's own voice name. |
 | `--format` | With `--speak`: `wav` (default) or `mp3`, if `ffmpeg` is installed. |
 | `--fixtures` | Replay recorded elaborations from a directory instead of calling anything. |
-| `--budget` | Hard cap in US dollars, checked before each call. |
+| `--budget` | Hard cap in US dollars, checked before each call (a number of calls with `--provider claude-code`). |
 
-Writes `audio.md`, `study.md`, `cards.json`, `manifest.json`, plus `doc.ir.json`,
+Writes `audio.md`, `audio.txt`, `study.md`, `cards.json`, `manifest.json`, plus `doc.ir.json`,
 `registry.json`, `script.json` and `drop-report.md` so that every intermediate stage is on disk.
 **Exits non-zero if the result breaks a design rule.**
 
@@ -61,6 +61,23 @@ IDs come from `manifest.json`.
 
 Without this, tuning the system is guesswork — which is why it exists from the first version
 rather than as a debugging afterthought.
+
+## `field-report`
+
+Where a paper from an unfamiliar field may have been spoken wrongly.
+
+```bash
+uv run mimem field-report out/paper
+```
+
+Reads a finished build directory and writes `field-report.md` and `field-report.json` into it,
+then prints the one-line summary and the top findings. Each finding has a severity
+(`likely-problem` or `worth-a-look`), a count, up to five example sentences with the beat and
+source block they came from (so `mimem explain` can find them), the module that handles that
+kind of notation, and the page that explains how to extend it. The Markdown ends with a brief to
+paste into a coding agent. The report quotes the paper, so check it before sharing it publicly.
+It changes nothing else in the build. How to act on one: [Supporting a new
+field](../building/new-fields.md).
 
 ## The stages, individually
 
@@ -111,11 +128,11 @@ Stage 6. `--dry-run` prints the planned calls and an estimate without making any
 | Option | |
 |---|---|
 | `--llm` / `--local` | Call a model, or run deterministic-only. Default `--local`. |
-| `--provider` | `anthropic` (default), `openai` or `local`. |
+| `--provider` | `anthropic` (default), `openai`, `local` or `claude-code` ([your subscription](../ai/claude-code.md)). |
 | `--base-url` | For `--provider openai` or `local`. |
 | `--dry-run` | Print the calls and the estimate, make none. |
 | `--fixtures` | Replay recorded answers from a directory. |
-| `--budget` | Hard cap in dollars. |
+| `--budget` | Hard cap in US dollars, checked before each call (a number of calls with `--provider claude-code`). |
 | `--model` | Override the model. |
 | `--no-cache` | Skip the content-addressed cache. |
 
@@ -134,7 +151,7 @@ is not one.
 uv run mimem render script.json -o out/paper
 ```
 
-Stage 8: the four artefacts, then lints the result.
+Stage 8: the five artefacts, then lints the result.
 
 ### `lint`
 
@@ -251,7 +268,7 @@ deterministic build is the control; the difference is what the model was worth.
 | `--out` / `-o` | Where both builds go. Default `out/compare`. |
 | `--fixtures` | Compare against a recorded run, so the comparison is free. |
 | `--provider`, `--model`, `--base-url` | As for `build`. |
-| `--budget` | Hard cap in US dollars. |
+| `--budget` | Hard cap in US dollars, checked before each call (a number of calls with `--provider claude-code`). |
 | `--json` | Print the comparison as JSON. |
 
 Writes `<out>/local/` and `<out>/with-model/`, so both programmes are there to read.
@@ -275,6 +292,26 @@ Without `--live` it reads configuration only and makes no network call, so it is
 instant. With it, it proves the credentials work rather than merely existing. See [Using a
 model](../ai/index.md).
 
+## `serve`
+
+```bash
+uv sync --extra web          # once: the web app is an optional extra
+uv run mimem serve
+```
+
+Runs the web app at <http://127.0.0.1:8000>: upload a document, watch the stages run, download
+`audio.txt` for any text-to-speech app, play the programme, study its cards. See [Run the
+app](../listening/app.md).
+
+| | |
+|---|---|
+| `--host` | Address to listen on. Default `127.0.0.1` (this machine only; the app has no login). |
+| `--port` | Default `8000`. |
+| `--data` | Where programmes and review answers live. Default `$MIMEM_DATA`, else `./mimem-data`. |
+
+Without the `web` extra it stops with the command that installs it; every other command still
+works on a base install.
+
 ## `record`
 
 ```bash
@@ -294,7 +331,7 @@ is free and identical for ever after.
 | `--out` / `-o` | Where the fixtures go. Default `fixtures/`. |
 | `--provider` | `anthropic`, `openai` or `local`. |
 | `--model`, `--base-url` | As for `build`. |
-| `--budget` | Hard cap in US dollars. |
+| `--budget` | Hard cap in US dollars, checked before each call (a number of calls with `--provider claude-code`). |
 
 **This is the one command that always bills**, which is why it is separate from `build` rather
 than a flag on it.
@@ -327,3 +364,6 @@ Version, and the file formats this build can read.
 | `ANTHROPIC_API_KEY` | Only read with `--llm --provider anthropic`. |
 | `OPENAI_API_KEY` | Only read with `--llm --provider openai`, and by the `openai` speech engine. |
 | `ELEVENLABS_API_KEY` | Only read by `--engine elevenlabs`. |
+| `MIMEM_DATA` | `mimem serve`: the data directory. Default `./mimem-data`. |
+| `MIMEM_ENGINE` | `mimem serve`: the speech engine. Default `piper` if it is on PATH, else `silent`. |
+| `MIMEM_PIPER_VOICE` | `mimem serve`: the Piper voice model (`.onnx`). |

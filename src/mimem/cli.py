@@ -10,7 +10,6 @@ from __future__ import annotations
 import contextlib
 import io
 import sys
-from collections import Counter
 from pathlib import Path
 from typing import Annotated
 
@@ -27,34 +26,45 @@ from mimem.config import Listener, Profile, Settings, load_listener, load_profil
 from mimem.elaborate import elaborate as run_elaborate
 from mimem.elaborate import plan_requests
 from mimem.eval import BASELINE
+from mimem.explain import Inspection, explain_beat, inspect_document
+from mimem.fieldreport import PRIVACY_NOTE, write_field_report
 from mimem.ingest import IngestError, available_extensions
 from mimem.ingest import load as run_ingest
 from mimem.ir import (
-    Block,
-    BlockKind,
-    BlockRole,
     ConceptRegistry,
     DiagnosticLevel,
     Document,
     Script,
 )
-from mimem.lint import Bundle, LintReport, Severity
+from mimem.lint import LintReport, Severity
 from mimem.lint import lint as run_lint
-from mimem.lint import lint_all as run_lint_all
+from mimem.lint import lint_directory as run_lint_directory
 from mimem.lint import lint_script as run_lint_script
 from mimem.llm import Cached, Client, FixtureClient, NullClient
 from mimem.llm.cost import BudgetExceededError
+from mimem.llm.providers import PROVIDERS
 from mimem.pipeline import build_all
 from mimem.plan import plan as run_plan
 from mimem.render import narrate as run_narrate
 from mimem.render import render as run_render
 from mimem.render import render_audio
-from mimem.speak import ENGINES, AudioError, EngineError, EngineOptions, SpeechChunk, Synthesis
+from mimem.speak import (
+    ENGINES,
+    AudioError,
+    EngineError,
+    EngineOptions,
+    SpeechChunk,
+    SpokenProgramme,
+    Synthesis,
+    speak_programme,
+)
 from mimem.speak import create as create_engine
 from mimem.speak import speech_chunks as run_speech_chunks
-from mimem.speak import synthesize as run_synthesize
 from mimem.triage import drop_report
 from mimem.triage import triage as run_triage
+
+#: ``--budget`` is dollars everywhere except ``--provider claude-code``, where there are none.
+BUDGET_HELP = "hard cap in US dollars (a number of calls with --provider claude-code)"
 
 app = typer.Typer(
     name="mimem",
@@ -167,32 +177,21 @@ def inspect(
         _fail(str(exc))
         return
 
-    src = doc.source
-    console.print(f"[bold]{src.title or '(untitled)'}[/]")
-    meta = [
-        f"format={src.format}",
-        f"adapter={src.adapter}/{src.adapter_version}",
-        f"pages={src.n_pages or '-'}",
-        f"blocks={len(doc.blocks)}",
-        f"words={doc.word_count}",
-        f"stages={'>'.join(doc.stages) or '-'}",
-    ]
-    if src.doi:
-        meta.append(f"doi={src.doi}")
-    console.print("  " + "  ".join(meta), style="dim")
-
-    seconds = profile.seconds_for(" ".join(b.text for b in _spoken_candidates(doc)))
+    # The facts come from `mimem.explain`, shared with the web app's "inspect ingestion" panel.
+    found = inspect_document(doc, profile, show=show)
+    console.print(f"[bold]{found.title}[/]")
+    console.print("  " + "  ".join(f"{k}={v}" for k, v in found.meta), style="dim")
     console.print(
-        f"  straight read of retained prose: [bold]{seconds / 60:.1f} min[/] "
-        f"at {profile.wpm:.0f} wpm",
+        f"  straight read of retained prose: [bold]{found.straight_read_minutes:.1f} min[/] "
+        f"at {found.wpm:.0f} wpm",
         style="dim",
     )
 
-    _print_counts(doc)
+    _print_counts(found)
     if outline:
-        _print_outline(doc)
+        _print_outline(found)
     if show:
-        _print_sample(doc, show)
+        _print_sample(found)
     _print_diagnostics(doc)
 
 
@@ -361,9 +360,8 @@ def lint(
         study_file = target / "study.md" if target.is_dir() else None
         doc = _sibling_document(target)
         if doc is not None and study_file is not None and study_file.exists():
-            report = run_lint_all(
-                Bundle(script, doc, audio, study_file.read_text(encoding="utf-8")), profile
-            )
+            # Shared with the field report, so both quote the same violations.
+            report = run_lint_directory(target, profile)
         else:
             report = run_lint_script(script, audio, profile)
     else:
@@ -403,7 +401,7 @@ def elaborate(
     base_url: Annotated[
         str | None, typer.Option("--base-url", help="for --provider openai/local")
     ] = None,
-    budget: Annotated[float | None, typer.Option("--budget", help="hard cap in US dollars")] = None,
+    budget: Annotated[float | None, typer.Option("--budget", help=BUDGET_HELP)] = None,
     no_cache: Annotated[bool, typer.Option("--no-cache")] = False,
 ) -> None:
     """Stage 6: glosses, concrete anchors, why-explanations and analogies.
@@ -492,7 +490,7 @@ def render(
     profile_name: Annotated[str, typer.Option("--profile", "-p")] = "study",
     check: Annotated[bool, typer.Option("--lint/--no-lint", help="lint the result")] = True,
 ) -> None:
-    """Stage 8: audio.md, study.md, cards.json and manifest.json."""
+    """Stage 8: audio.md, audio.txt, study.md, cards.json and manifest.json."""
     settings = Settings()
     script = _read_script(script_file)
     profile, _ = _profile_and_listener(profile_name, None, settings)
@@ -516,43 +514,64 @@ def explain(
     about the output is an argument about a black box.
     """
     script = _read_script(_script_path(target))
+    doc = _sibling_document(target)
+    # The facts come from `mimem.explain`, shared with the web app's click-to-explain.
     try:
-        found = script.beat(beat)
+        found = explain_beat(script, beat, doc)
     except KeyError:
         _fail(f"no beat {beat} in {target}")
         return
 
-    console.print(f"[bold]{found.type.value}[/]  {found.id}")
+    console.print(f"[bold]{found.type}[/]  {found.id}")
     console.print(f"  rules: {', '.join(found.rules) or '-'}", style="dim")
     console.print(
         f"  {found.est_seconds:.1f}s speech, {found.pause_after:.1f}s pause, "
         f"{'generated' if found.generated else 'from the source'}",
         style="dim",
     )
-    if found.provenance:
-        console.print(f"  written by: {found.provenance.generator}", style="dim")
-    section = script.section_of(found.id)
-    if section:
-        console.print(f"  section: {section.title}", style="dim")
-    for concept_id in found.concept_ids:
-        concept = script.registry.get(concept_id)
-        if concept:
-            console.print(
-                f"  concept: {concept.canonical} "
-                f"(difficulty {concept.difficulty:.2f}, importance {concept.importance:.2f})",
-                style="dim",
-            )
+    if found.written_by:
+        console.print(f"  written by: {found.written_by}", style="dim")
+    if found.section:
+        console.print(f"  section: {found.section}", style="dim")
+    for concept in found.concepts:
+        console.print(
+            f"  concept: {concept.canonical} "
+            f"(difficulty {concept.difficulty:.2f}, importance {concept.importance:.2f})",
+            style="dim",
+        )
     console.print(f"\n{found.text}\n")
 
-    doc = _sibling_document(target)
-    for span in found.spans:
-        where = f"p{span.page}" if span.page else span.block_id[:10]
-        console.print(f"[bold]source[/] {where}", style="dim")
-        if doc is not None:
-            try:
-                console.print(f"  {doc.text_of(span).strip()}")
-            except KeyError:
-                console.print("  (block not in the sibling IR)", style="dim")
+    for source in found.sources:
+        console.print(f"[bold]source[/] {source.where}", style="dim")
+        if source.text is not None:
+            console.print(f"  {source.text}")
+        elif doc is not None:
+            # With no sibling IR at all the CLI has always printed just the locator.
+            console.print(f"  ({source.missing})", style="dim")
+
+
+@app.command("field-report")
+def field_report_command(
+    target: Annotated[Path, typer.Argument(help="a build directory from `mimem build`")],
+) -> None:
+    """Where a paper from an unfamiliar field defeated the deterministic stages.
+
+    Writes ``field-report.md`` (for people, ending in a brief to paste into a coding agent) and
+    ``field-report.json`` into the build directory, and prints the summary. The work is in
+    :mod:`mimem.fieldreport`, shared with the web app.
+    """
+    try:
+        report, written = write_field_report(target)
+    except FileNotFoundError as exc:
+        _fail(str(exc))
+        return
+    style = "yellow" if report.likely else "green"
+    console.print(report.summary(), style=style, markup=False, highlight=False)
+    for finding in report.top():
+        line = f"  [{finding.severity}] {finding.title} ({finding.count})"
+        console.print(line, style="dim", markup=False, highlight=False)
+    console.print(f"[green]wrote[/] {', '.join(str(p) for p in written)}")
+    console.print(f"[dim]{PRIVACY_NOTE}[/]")
 
 
 @app.command()
@@ -567,7 +586,7 @@ def build(
     live: Annotated[
         bool, typer.Option("--llm/--local", help="call a model for stage 6, or skip it")
     ] = False,
-    budget: Annotated[float | None, typer.Option("--budget", help="hard cap in US dollars")] = None,
+    budget: Annotated[float | None, typer.Option("--budget", help=BUDGET_HELP)] = None,
     provider: Annotated[
         str, typer.Option("--provider", help=f"with --llm: {', '.join(PROVIDERS)}")
     ] = "anthropic",
@@ -633,7 +652,9 @@ def build(
     _print_diagnostics(result.doc)
     if result.elaboration is not None:
         _print_elaboration(result.elaboration)
-    console.print(f"[green]wrote[/] {out_dir}: audio.md, study.md, cards.json, manifest.json")
+    console.print(
+        f"[green]wrote[/] {out_dir}: audio.md, audio.txt, study.md, cards.json, manifest.json"
+    )
     _print_script_summary(result.script, profile)
 
     _report_lint(result.lint)
@@ -650,18 +671,11 @@ def build(
         else:
             try:
                 engine = create_engine(speak_with, EngineOptions(voice=voice))
-                synthesis = run_synthesize(result.script, engine, out_dir=out_dir)
+                spoken = speak_programme(result.script, engine, out_dir, audio_format=audio_format)
             except (EngineError, AudioError, ValueError) as exc:
                 _fail(str(exc))
                 return
-            written = synthesis.write(out_dir)
-            for path in written:
-                console.print(f"[green]wrote[/] {path}")
-            if audio_format == "mp3":
-                _write_mp3(written[0])
-            elif audio_format != "wav":
-                _fail(f"unknown format {audio_format!r}; use wav or mp3")
-            _print_synthesis(synthesis)
+            _report_spoken(spoken)
 
     if not result.lint.ok:
         raise typer.Exit(code=1)
@@ -722,8 +736,13 @@ def speak(
             status.update(f"{mark} {index + 1}/{total}  {chunk.text[:60]}")
 
         try:
-            result = run_synthesize(
-                script, engine, out_dir=destination, use_cache=use_cache, progress=tick
+            spoken = speak_programme(
+                script,
+                engine,
+                destination,
+                audio_format=audio_format,
+                use_cache=use_cache,
+                progress=tick,
             )
         except (EngineError, AudioError) as exc:
             _fail(str(exc))
@@ -732,16 +751,7 @@ def speak(
             _fail(str(exc))
             return
 
-    written = result.write(destination)
-    for path in written:
-        console.print(f"[green]wrote[/] {path}")
-
-    if audio_format == "mp3":
-        _write_mp3(written[0])
-    elif audio_format != "wav":
-        _fail(f"unknown format {audio_format!r}; use wav or mp3")
-
-    _print_synthesis(result)
+    _report_spoken(spoken)
 
 
 @app.command("rules")
@@ -830,7 +840,7 @@ def compare_paths(
     base_url: Annotated[str | None, typer.Option("--base-url")] = None,
     profile_name: Annotated[str, typer.Option("--profile", "-p")] = "study",
     listener_file: Annotated[Path | None, typer.Option("--listener")] = None,
-    budget: Annotated[float | None, typer.Option("--budget", help="hard cap in US dollars")] = None,
+    budget: Annotated[float | None, typer.Option("--budget", help=BUDGET_HELP)] = None,
     as_json_output: Annotated[bool, typer.Option("--json", help="print the comparison as JSON")] = (
         False
     ),
@@ -904,7 +914,7 @@ def record(
     base_url: Annotated[str | None, typer.Option("--base-url")] = None,
     profile_name: Annotated[str, typer.Option("--profile", "-p")] = "study",
     listener_file: Annotated[Path | None, typer.Option("--listener")] = None,
-    budget: Annotated[float | None, typer.Option("--budget", help="hard cap in US dollars")] = None,
+    budget: Annotated[float | None, typer.Option("--budget", help=BUDGET_HELP)] = None,
 ) -> None:
     """Run stage 6 against a live model once, and keep every answer as a fixture.
 
@@ -987,6 +997,7 @@ def doctor(
         State.CONFIGURED: "cyan",
         State.MISSING_KEY: "yellow",
         State.NOT_INSTALLED: "yellow",
+        State.NOT_LOGGED_IN: "yellow",
         State.UNREACHABLE: "red",
         State.NO_CREDIT: "yellow",
         State.FAILED: "red",
@@ -999,9 +1010,9 @@ def doctor(
         # Pad the plain value before wrapping it in markup: the tags are zero-width on screen
         # and full-width to `format`, so padding the marked-up string misaligns every row.
         state = f"[{colour[check.state]}]{check.state.value:<14}[/]"
-        console.print(f"  {check.name:<11}{state}{check.detail}", highlight=False)
+        console.print(f"  {check.name:<13}{state}{check.detail}", highlight=False)
         if not check.ok and check.fix:
-            console.print(f"  {'':<11}[dim]-> {check.fix}[/]", highlight=False)
+            console.print(f"  {'':<13}[dim]-> {check.fix}[/]", highlight=False)
 
     if not live:
         console.print(
@@ -1039,6 +1050,45 @@ def voices(
     for v in found:
         table.add_row(v.id, v.name, v.locale)
     console.print(table)
+
+
+@app.command()
+def serve(
+    host: Annotated[str, typer.Option("--host", help="address to listen on")] = "127.0.0.1",
+    port: Annotated[int, typer.Option("--port", help="port to listen on")] = 8000,
+    data: Annotated[
+        Path | None,
+        typer.Option("--data", help="where programmes and reviews live (default $MIMEM_DATA)"),
+    ] = None,
+) -> None:
+    """Run the web app: upload, build, download, listen, study. Needs the `web` extra.
+
+    Binds to 127.0.0.1 by default: the app has no login, and anyone who can reach the port can
+    upload, read every programme, and spend your Claude plan.
+    """
+    # Imported here so a base install, without the extra, still runs every other command.
+    try:
+        import uvicorn
+
+        from mimem.web import WebSettings, create_app
+    except ImportError as exc:
+        from rich.markup import escape
+
+        # Escaped: rich reads "[web]" as a style tag and printed `pip install "mimem"`.
+        _fail(
+            escape(
+                f"the web app needs the `web` extra ({exc.name or exc} is missing). Install it "
+                'with `uv sync --extra web` or `pip install "mimem[web]"`.'
+            )
+        )
+        return
+
+    settings = WebSettings.from_env(data_dir=data)
+    console.print(
+        f"mimem on [bold]http://{host}:{port}[/]  data: {settings.data_dir.resolve()}  "
+        f"speech: {settings.engine}"
+    )
+    uvicorn.run(create_app(settings), host=host, port=port, log_level="info")
 
 
 @app.command("eval")
@@ -1156,42 +1206,15 @@ def _load_or_build_registry(
     return build_registry(doc, listener)
 
 
-#: What ``--provider`` takes. Four names, three implementations: ``openai`` and ``local`` are
-#: the same adapter with different defaults, because the difference between a hosted server and
-#: one on your laptop is a base URL.
-PROVIDERS = ("anthropic", "openai", "local")
-
-
 def _live_client(provider: str, model: str | None, base_url: str | None) -> Client:
-    """The one transport that can cost money, chosen explicitly."""
-    if provider == "anthropic":
-        from mimem.llm import DEFAULT_MODEL, AnthropicClient
+    """The transport that can cost money, chosen explicitly (see :mod:`mimem.llm.providers`)."""
+    from mimem.llm.providers import ProviderError, make_live_client
 
-        return AnthropicClient(model=model or DEFAULT_MODEL)
-
-    from mimem.llm.openai import LOCAL_BASE_URLS, OpenAICompatibleClient
-
-    if provider == "openai":
-        client = OpenAICompatibleClient(model=model or "gpt-4o-mini")
-        if base_url:
-            client.base_url = base_url.rstrip("/")
-        return client
-
-    if provider == "local":
-        from mimem.llm.reach import port_open
-
-        # Find the server the user has already started rather than asking them which one it
-        # is: `mimem doctor` reports the same set, so the two agree about what "local" means.
-        url = base_url or next((u for u in LOCAL_BASE_URLS.values() if port_open(u)), None)
-        if url is None:
-            _fail(
-                "no local model server is listening. Start one (`ollama serve`), or pass "
-                "--base-url. `mimem doctor` lists the ports that were checked."
-            )
-        return OpenAICompatibleClient(base_url=str(url), model=model or "llama3.2")
-
-    _fail(f"unknown provider {provider!r}; available: {', '.join(PROVIDERS)}")
-    raise AssertionError("unreachable")  # pragma: no cover - _fail exits
+    try:
+        return make_live_client(provider, model, base_url)
+    except ProviderError as exc:
+        _fail(str(exc))
+        raise AssertionError("unreachable") from exc  # pragma: no cover - _fail exits
 
 
 def _make_client(
@@ -1258,23 +1281,22 @@ def _print_script_summary(script: Script, profile: Profile) -> None:
         console.print(f"  {len(script.dropped)} beats cut to fit the budget", style="dim")
 
 
-def _write_mp3(wav: Path) -> None:
-    """Convert a written WAV, or say why not.
+def _report_spoken(spoken: SpokenProgramme) -> None:
+    """What `speak` and `build --speak` wrote, the MP3 or why there is none, and the timing.
 
     A missing ffmpeg is a smaller result, never a failed run: the WAV is already on disk and is
-    what `timings.json` describes. Shared by `speak` and `build --speak`, which had drifted --
-    `speak` grew `--format` in M12 and `build` did not, so the one command that goes from PDF to
-    something playable could not produce the smaller file.
+    what `timings.json` describes. The sequence itself lives in `mimem.speak.speak_programme`,
+    shared with the web app -- `speak` and `build --speak` had drifted once already (`speak` grew
+    `--format` in M12 and `build` did not).
     """
-    from mimem.speak.encode import ConversionError, to_mp3
-
-    try:
-        mp3 = to_mp3(wav)
-    except ConversionError as exc:
-        console.print(f"[yellow]no mp3[/] {exc}")
-        return
-    saved = 1 - mp3.stat().st_size / wav.stat().st_size
-    console.print(f"[green]wrote[/] {mp3}  ({saved:.0%} smaller; the WAV is kept)")
+    for path in spoken.written:
+        console.print(f"[green]wrote[/] {path}")
+    if spoken.mp3_error is not None:
+        console.print(f"[yellow]no mp3[/] {spoken.mp3_error}")
+    elif spoken.mp3 is not None:
+        saved = 1 - spoken.mp3.stat().st_size / spoken.wav.stat().st_size
+        console.print(f"[green]wrote[/] {spoken.mp3}  ({saved:.0%} smaller; the WAV is kept)")
+    _print_synthesis(spoken.synthesis)
 
 
 def _print_synthesis(result: Synthesis) -> None:
@@ -1333,24 +1355,9 @@ def _report_skipped(report: LintReport) -> None:
 # -- printing helpers --------------------------------------------------------------------
 
 
-def _spoken_candidates(doc: Document) -> list[Block]:
-    """Blocks that would plausibly reach the narration, for a rough duration estimate."""
-    from mimem.ir import NON_CONTENT_ROLES
-
-    skip_kinds = {BlockKind.PAGE_ARTIFACT, BlockKind.REFERENCE, BlockKind.FIGURE}
-    return [
-        b
-        for b in doc.blocks
-        if b.kind not in skip_kinds and b.role not in NON_CONTENT_ROLES and b.text.strip()
-    ]
-
-
-def _print_counts(doc: Document) -> None:
-    kinds = Counter(b.kind.value for b in doc.blocks)
-    roles = Counter(b.role.value for b in doc.blocks)
+def _print_counts(found: Inspection) -> None:
     table = Table("kind", "n", "role", "n", title="blocks", title_style="bold")
-    kind_rows = kinds.most_common()
-    role_rows = roles.most_common()
+    kind_rows, role_rows = found.kinds, found.roles
     for i in range(max(len(kind_rows), len(role_rows))):
         k = kind_rows[i] if i < len(kind_rows) else ("", "")
         r = role_rows[i] if i < len(role_rows) else ("", "")
@@ -1358,31 +1365,22 @@ def _print_counts(doc: Document) -> None:
     console.print(table)
 
 
-def _print_outline(doc: Document) -> None:
-    headings = [b for b in doc.blocks if b.kind is BlockKind.HEADING]
-    if not headings:
+def _print_outline(found: Inspection) -> None:
+    if not found.outline:
         console.print("[yellow]no headings found[/] -- section structure will be flat", style="dim")
         return
     console.print("[bold]outline[/]")
-    for h in headings:
-        indent = "  " * ((h.level or 1) - 1)
-        role = (
-            "" if h.role in {BlockRole.BODY, BlockRole.UNKNOWN} else f"  [dim]<{h.role.value}>[/]"
-        )
+    for h in found.outline:
+        indent = "  " * (h.level - 1)
+        role = f"  [dim]<{h.role}>[/]" if h.role else ""
         page = f" [dim]p{h.page}[/]" if h.page else ""
-        console.print(f"  {indent}{h.text.strip()[:80]}{role}{page}")
+        console.print(f"  {indent}{h.text}{role}{page}")
 
 
-def _print_sample(doc: Document, n: int) -> None:
+def _print_sample(found: Inspection) -> None:
     console.print("[bold]sample[/]")
-    shown = 0
-    for b in _spoken_candidates(doc):
-        if b.kind is BlockKind.HEADING:
-            continue
-        console.print(f"  [dim]{b.role.value}/{b.kind.value}[/] {b.text[:400]}")
-        shown += 1
-        if shown >= n:
-            break
+    for label, text in found.sample:
+        console.print(f"  [dim]{label}[/] {text}")
 
 
 def _print_diagnostics(doc: Document) -> None:

@@ -14,10 +14,10 @@ uv run mimem build paper.pdf --out out/paper
 ```
 
 That is the whole pipeline: the paper read, triaged, verbalized, laid out as a programme with
-questions and pauses and spacing, rendered to four files, and checked against thirty lint rules.
+questions and pauses and spacing, rendered to five files, and checked against thirty lint rules.
 It exits non-zero if it broke one.
 
-You get `audio.md`, `study.md`, `cards.json` and `manifest.json`. Add `--speak sapi` on Windows,
+You get `audio.md`, `audio.txt` (plain text for any text-to-speech app), `study.md`, `cards.json` and `manifest.json`. Add `--speak sapi` on Windows,
 or `--speak silent` anywhere, and you get `audio.wav` too — see [Turning it into
 audio](../listening/audio.md).
 

@@ -1,0 +1,39 @@
+This is Interphase repair limits silicon anode life. It's by A. Researcher. Here's the problem they set out. Electrolyte decomposition at the negative electrode leads to the formation of a solid electrolyte interphase, or SEI, which passivates the surface and limits further reduction. By the end you should be able to say what solid electrolyte interphase, solid electrolyte interphase and solid electrolyte interphase are, and why they matter. It'll take about six minutes.
+
+Before we start, here are three questions to hold on. You're not meant to know the answers yet. First. What does solid electrolyte interphase mean?
+
+Second. What did the paper say explains solid electrolyte interphase?
+
+Third. What did the paper say about solid electrolyte interphase?
+
+First, one word you'll need. solid electrolyte interphase. A thin crust that forms on the negative electrode during the first charges.
+
+Part one of two. The paper in brief.
+
+However, the SEI is not static: repeated volume changes of the active material during delithiation, which can exceed three hundred percent for silicon-based anodes, fracture the layer and expose fresh surface, consuming additional lithium inventory. The resulting capacity loss was measured at zero point zero eight, three seven percent per cycle over five hundred cycles, a retention of eighty two point one percent at end of test. That was the paper in brief. What does solid electrolyte interphase mean? Take a few seconds.
+
+Here's the answer about solid electrolyte interphase. The solid electrolyte interphase refers to the passivating layer that forms on the negative electrode during the first charge.
+
+That was one of the questions I asked at the start, the one about solid electrolyte interphase.
+
+Part two of two. Introduction.
+
+This next part is the core of it, and it's about solid electrolyte interphase. The solid electrolyte interphase refers to the passivating layer that forms on the negative electrode during the first charge. Silicon anodes swell on lithiation and the solid electrolyte interphase cracks. Each repair of the solid electrolyte interphase consumes lithium that never returns. The thickness of the solid electrolyte interphase increases over the first hundred cycles. solid electrolyte interphase, in short. The electrolyte touching the negative electrode is unstable there, so a little of it decomposes and the products build a layer. Once that layer covers the surface it blocks the reaction that created it. Here's a way to picture it. A cast-iron pan that seasons itself: the first heating burns a thin layer onto the metal, and that burnt layer is what stops the metal rusting further.
+
+Why that follows. The crust is brittle and the particle underneath it is not staying still, so every swing cracks it and every repair costs lithium. Still on introduction.
+
+What did the paper say about solid electrolyte interphase? Take a few seconds.
+
+Here's the answer about solid electrolyte interphase. The thickness of the solid electrolyte interphase increases over the first hundred cycles. That was one of the questions I asked at the start, the one about solid electrolyte interphase. My analogy, not theirs: it is like a scab that keeps being knocked off and re-formed Where it breaks down: a scab heals from the body's own store, and this one is paid for out of the cell.
+
+The solid electrolyte interphase is therefore the object of this study. So, introduction in one line: solid electrolyte interphase. What did the paper say explains solid electrolyte interphase? Take a few seconds.
+
+Here's the answer about solid electrolyte interphase. Electrolyte decomposition at the negative electrode leads to the formation of a solid electrolyte interphase, or SEI, which passivates the surface and limits further reduction.
+
+That was one of the questions I asked at the start, the one about solid electrolyte interphase. That's the paper. Now two questions across all of it, in mixed order.
+
+What did the paper say explains solid electrolyte interphase? Take a few seconds.
+
+Here's the answer about solid electrolyte interphase. Electrolyte decomposition at the negative electrode leads to the formation of a solid electrolyte interphase, or SEI, which passivates the surface and limits further reduction. What does solid electrolyte interphase mean? Take a few seconds.
+
+Here's the answer about solid electrolyte interphase. The solid electrolyte interphase refers to the passivating layer that forms on the negative electrode during the first charge.

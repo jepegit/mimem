@@ -131,6 +131,12 @@ class Response:
     output_tokens: int = 0
     cached_tokens: int = 0
     source: str = "live"  # live | cache | fixture
+    #: Wall-clock time of the call, and how many provider calls it took (a schema retry is a
+    #: second call). Zero/one for transports that do not measure them. Recorded per task in the
+    #: manifest because with a subscription provider, calls and seconds are the cost.
+    seconds: float = 0.0
+    attempts: int = 1
+    schema_retries: int = 0
 
     @property
     def billable(self) -> bool:

@@ -55,7 +55,7 @@ def test_build_runs_the_whole_pipeline(paper_pdf: Path, tmp_path: Path) -> None:
     out = tmp_path / "programme"
     result = runner.invoke(app, ["build", str(paper_pdf), "--out", str(out)])
     assert result.exit_code == 0, result.stdout
-    for name in ("audio.md", "study.md", "cards.json", "manifest.json", "script.json"):
+    for name in ("audio.md", "audio.txt", "study.md", "cards.json", "manifest.json", "script.json"):
         assert (out / name).exists(), name
     assert "min against" in result.stdout
 

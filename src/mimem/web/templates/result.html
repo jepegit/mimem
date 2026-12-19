@@ -1,0 +1,167 @@
+{% extends "base.html" %}
+{% block title %}{{ job.title or job.source }}{% endblock %}
+{% block main %}
+<h1>{{ job.title or job.source }}</h1>
+<p class="meta">From <code>{{ job.source }}</code> · profile {{ job.options.profile }}
+  {% if job.minutes is not none %}· about {{ job.minutes }} min{% endif %}
+  · built {{ job.finished or job.created }}
+  · AI: {{ job.provider or "off (local mode)" }}</p>
+
+{% if job.status == 'failed' %}
+<div class="banner error" role="alert" id="failed"><strong>This build failed.</strong> {{ job.error }}</div>
+{% endif %}
+
+{% if not job.provider %}
+<div class="banner info" id="ai-off">
+  <p><strong>AI was off.</strong> {{ job.ai_off_reason or "" }} The programme is complete, but without Claude’s glosses, concrete images and analogies.
+  {% if job.ai_fix %}To turn it on: {{ job.ai_fix }}{% endif %}</p>
+  {% if degraded %}
+  <p>Degraded tasks, from the manifest:</p>
+  <ul>{% for d in degraded %}<li>{{ d.task }} — {{ d.concept }}: {{ d.kind }} ({{ d.reason }}); instead: {{ d.fallback }}</li>{% endfor %}</ul>
+  {% elif job.ai_skipped %}
+  <p>Tasks a model would have run, not run in local mode:</p>
+  <ul>{% for task, n in job.ai_skipped.items() %}<li>{{ n }} × {{ task }}</li>{% endfor %}</ul>
+  {% endif %}
+</div>
+{% elif degraded %}
+<div class="banner info" id="degraded">
+  <p><strong>Some AI tasks were degraded</strong> (from the manifest):</p>
+  <ul>{% for d in degraded %}<li>{{ d.task }} — {{ d.concept }}: {{ d.kind }} ({{ d.reason }}); instead: {{ d.fallback }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+
+<section aria-labelledby="listen">
+  <h2 id="listen">Listen</h2>
+  {% if playable %}
+  <audio id="player" controls preload="metadata" src="/programmes/{{ job.id }}/play"></audio>
+  {% if chapters %}
+  <h3>Chapters</h3>
+  <ol class="chapters">
+    {% for c in chapters %}
+    <li><a class="chapter" href="/programmes/{{ job.id }}/play#t={{ '%.2f' % c.start }}" data-start="{{ '%.3f' % c.start }}">{{ c.title }}</a>
+      <span class="hint">{{ '%d:%02d' % ((c.start // 60) | int, (c.start % 60) | int) }}</span></li>
+    {% endfor %}
+  </ol>
+  <script>
+    // Chapter links seek the player instead of opening the bare audio file (their no-JS fallback).
+    document.querySelectorAll("a.chapter").forEach(function (link) {
+      link.addEventListener("click", function (event) {
+        var player = document.getElementById("player");
+        event.preventDefault();
+        player.currentTime = parseFloat(link.dataset.start);
+        player.play().catch(function () {});
+      });
+    });
+  </script>
+  {% endif %}
+  {% else %}
+  <p>No audio for this programme.{% if job.audio_error %} {{ job.audio_error }}{% endif %}</p>
+  {% endif %}
+  {% if playable and job.audio_error %}<p class="hint">{{ job.audio_error }}</p>{% endif %}
+  {% if job.engine == 'silent' %}<p class="hint">Made with the <code>silent</code> engine: correct length and chapters, no voice. <a href="/settings">Add Piper</a> for speech.</p>{% endif %}
+</section>
+
+<section aria-labelledby="downloads-h">
+  <h2 id="downloads-h">Download</h2>
+  <ul class="downloads">
+    {% for name, label in downloads %}
+    <li><a href="/programmes/{{ job.id }}/download/{{ name }}" download>{{ name }}</a> — {{ label }}</li>
+    {% endfor %}
+    <li><a href="/programmes/{{ job.id }}/zip" download><strong>Everything as a zip</strong></a></li>
+  </ul>
+  <p class="hint">For an outside text-to-speech app, use <code>audio.txt</code>.</p>
+</section>
+
+<section aria-labelledby="lint-h">
+  <h2 id="lint-h">Lint</h2>
+  {% if job.lint_errors is none %}
+  <p id="lint-summary">Lint did not run, so this programme is <strong>unchecked</strong>.</p>
+  {% else %}
+  <p id="lint-summary"><span id="lint-errors">{{ job.lint_errors }}</span> error(s),
+    <span id="lint-warnings">{{ job.lint_warnings }}</span> warning(s).
+    {% if job.lint_errors == 0 %}No design rule is broken. Warnings mean “this sentence is long”, not “this is broken”.{% endif %}</p>
+  {% if job.lint_examples %}
+  <ul>{% for e in job.lint_examples %}<li>{{ e }}</li>{% endfor %}</ul>
+  {% endif %}
+  {% endif %}
+</section>
+
+<section aria-labelledby="field-h" id="field-report">
+  <h2 id="field-h">Paper from an unfamiliar field?</h2>
+  {% if field_report %}
+  <p id="field-summary"><strong>{{ field_report.summary() }}</strong></p>
+  {% if field_report.findings %}
+  <ul id="field-findings">{% for f in field_report.top(5) %}<li><strong>{{ f.title }}</strong> ({{ f.severity }}, {{ f.count }}){% if f.examples %} — for example {{ f.examples[0].detail or f.examples[0].text[:120] }}{% endif %}</li>{% endfor %}</ul>
+  {% endif %}
+  {% elif job.field_report_error %}
+  <p>The field report could not be written: {{ job.field_report_error }}</p>
+  {% else %}
+  <p>There is no field report for this programme.</p>
+  {% endif %}
+  <p>mimem’s handling of numbers, units and symbols was tuned on a few fields. If this paper comes from another, the field report lists what may have been spoken wrongly, with the sentences it found.
+  {% if field_report %}Give <a href="/programmes/{{ job.id }}/download/field-report.md" download>field-report.md</a> to a developer, or paste its last section, “Brief for a coding agent”, into a coding agent such as Claude Code.{% endif %}
+  It quotes the paper, so check it before sharing it publicly.</p>
+</section>
+
+<section aria-labelledby="cut-h">
+  <h2 id="cut-h">What was cut, and why</h2>
+  {% if dropped %}
+  <p>{{ dropped | length }} beat(s) cut to fit the time budget:</p>
+  <ul>{% for d in dropped %}<li><strong>{{ d.beat_type }}</strong> ({{ d.rule }}): {{ d.reason }}{% if d.text %} — “{{ d.text[:160] }}”{% endif %}</li>{% endfor %}</ul>
+  {% else %}
+  <p>Nothing was cut to fit the time budget.</p>
+  {% endif %}
+  {% if notes %}<ul>{% for n in notes %}<li>{{ n }}</li>{% endfor %}</ul>{% endif %}
+  {% if drop_report %}
+  <details>
+    <summary>What triage left out of the source (drop-report.md)</summary>
+    <pre class="report">{{ drop_report }}</pre>
+  </details>
+  {% endif %}
+</section>
+
+{% if inspection %}
+<section aria-labelledby="inspect-h">
+  <h2 id="inspect-h">Ingestion</h2>
+  <details id="inspect">
+    <summary>Inspect ingestion — what mimem actually read</summary>
+    <p><strong>{{ inspection.title }}</strong></p>
+    <p class="meta">{% for k, v in inspection.meta %}{{ k }}={{ v }} {% endfor %}</p>
+    <p>Straight read of the retained prose: {{ '%.1f' % inspection.straight_read_minutes }} min at {{ inspection.wpm | int }} wpm.</p>
+    <div class="columns">
+      <table><caption>Block kinds</caption><thead><tr><th scope="col">kind</th><th scope="col">n</th></tr></thead>
+        <tbody>{% for k, n in inspection.kinds %}<tr><td>{{ k }}</td><td>{{ n }}</td></tr>{% endfor %}</tbody></table>
+      <table><caption>Block roles</caption><thead><tr><th scope="col">role</th><th scope="col">n</th></tr></thead>
+        <tbody>{% for r, n in inspection.roles %}<tr><td>{{ r }}</td><td>{{ n }}</td></tr>{% endfor %}</tbody></table>
+    </div>
+    <h3>Outline</h3>
+    {% if inspection.outline %}
+    <ul class="outline">{% for h in inspection.outline %}<li style="margin-left: {{ (h.level - 1) * 1.5 }}em">{{ h.text }}{% if h.role %} <span class="hint">&lt;{{ h.role }}&gt;</span>{% endif %}{% if h.page %} <span class="hint">p{{ h.page }}</span>{% endif %}</li>{% endfor %}</ul>
+    {% else %}
+    <p>No headings found — the section structure will be flat.</p>
+    {% endif %}
+    {% if inspection.diagnostics %}
+    <h3>Diagnostics</h3>
+    <ul>{% for d in inspection.diagnostics %}<li class="diag-{{ d.level }}">[{{ d.stage }}] {{ d.code }}: {{ d.message }}{% if d.page %} (p{{ d.page }}){% endif %}</li>{% endfor %}</ul>
+    {% endif %}
+  </details>
+</section>
+{% endif %}
+
+{% if lines %}
+<section aria-labelledby="script-h">
+  <h2 id="script-h">The script</h2>
+  <p class="hint">Select any line to see which design rules produced it and the source sentence behind it.</p>
+  <div class="script-layout">
+    <ol class="script">
+      {% for line in lines %}
+      <li><a href="/programmes/{{ job.id }}/explain/{{ line.beat_id }}"
+             hx-get="/programmes/{{ job.id }}/explain/{{ line.beat_id }}" hx-target="#explain-panel" hx-swap="innerHTML"
+             class="line type-{{ line.type }}" data-beat="{{ line.beat_id }}">{{ line.text }}</a></li>
+      {% endfor %}
+    </ol>
+    <aside id="explain-panel" aria-live="polite"><p class="hint">Nothing selected.</p></aside>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

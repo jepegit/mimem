@@ -1,0 +1,329 @@
+"""The routes. Each one reads from disk or calls a public mimem function, and renders a template.
+
+The rule this module is held to (and :mod:`tests.unit.test_web_boundary` checks): no pipeline logic
+here. If a page needs something the CLI computes inline, the computation moves into the library
+first -- that is how :mod:`mimem.explain` and :func:`mimem.speak.speak_programme` came to exist --
+so the app and the CLI cannot drift into giving different answers about the same programme.
+"""
+
+from __future__ import annotations
+
+import threading
+import time
+from pathlib import Path
+from typing import Annotated, Any
+
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import (
+    FileResponse,
+    HTMLResponse,
+    JSONResponse,
+    RedirectResponse,
+    Response,
+)
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+
+from mimem import __version__
+from mimem.assistant import review
+from mimem.config import Expertise, Settings, load_profile
+from mimem.explain import explain_beat, inspect_document
+from mimem.llm.reach import Check, survey
+from mimem.pipeline import STAGES
+from mimem.web import results
+from mimem.web.jobs import SPEAK_STAGE, Job, JobOptions, JobRunner, JobStore
+from mimem.web.settings import ACCEPTED_EXTENSIONS, WebSettings
+
+HERE = Path(__file__).resolve().parent
+
+#: How long a Claude status answer is reused. ``claude auth status`` is a subprocess; the upload
+#: page should not start one on every load, and a login does not change within half a minute.
+STATUS_TTL_SECONDS = 30.0
+
+#: Upload bodies are read in pieces this size, so an oversized file is refused after reading at
+#: most one piece past the cap rather than after reading all of it.
+READ_CHUNK = 1 << 20
+
+
+class _StatusCache:
+    def __init__(self, probe: Any) -> None:
+        self._probe = probe
+        self._lock = threading.Lock()
+        self._value: Check | None = None
+        self._at = 0.0
+
+    def get(self) -> Check:
+        with self._lock:
+            if self._value is None or time.monotonic() - self._at > STATUS_TTL_SECONDS:
+                self._value = self._probe()
+                self._at = time.monotonic()
+            return self._value
+
+
+def create_app(settings: WebSettings | None = None) -> FastAPI:
+    """The app, bound to one data directory. Build a second one on the same directory and it
+    sees everything the first one wrote: nothing lives only in memory."""
+    settings = settings or WebSettings.from_env()
+    store = JobStore(settings.data_dir)
+    claude = _StatusCache(settings.claude_status)
+    runner = JobRunner(store, settings)
+    templates = Jinja2Templates(directory=str(HERE / "templates"))
+
+    app = FastAPI(title="mimem", version=__version__, docs_url=None, redoc_url=None)
+    app.state.settings = settings
+    app.state.store = store
+    app.state.runner = runner
+    app.mount("/static", StaticFiles(directory=str(HERE / "static")), name="static")
+    # Started here rather than in a lifespan handler: TestClient without a `with` block never
+    # runs the lifespan, and a test that forgot it would see jobs stay queued for no reason.
+    runner.start()
+
+    def page(request: Request, name: str, status_code: int = 200, **context: Any) -> HTMLResponse:
+        context.setdefault("engine", settings.engine)
+        return templates.TemplateResponse(request, name, context, status_code=status_code)
+
+    def job_or_404(job_id: str) -> Job:
+        try:
+            return store.load(job_id)
+        except KeyError:
+            raise HTTPException(404, f"no programme {job_id!r}") from None
+
+    def profile_names() -> list[tuple[str, str]]:
+        config = Settings()
+        out = []
+        for path in sorted(config.profiles_dir.glob("*.yaml")):
+            profile = load_profile(path.stem, config)
+            out.append((profile.name, " ".join(profile.description.split())))
+        return out
+
+    def upload_page(
+        request: Request, *, status_code: int = 200, refusal: str | None = None
+    ) -> HTMLResponse:
+        return page(
+            request,
+            "index.html",
+            status_code=status_code,
+            refusal=refusal,
+            profiles=profile_names(),
+            expertise=[e.value for e in Expertise],
+            claude=claude.get(),
+            accepted=ACCEPTED_EXTENSIONS,
+            max_mb=settings.max_upload_bytes // (1024 * 1024),
+            default_budget=settings.default_budget,
+            piper_voice=settings.piper_voice,
+        )
+
+    # -- pages -------------------------------------------------------------------------------
+
+    @app.get("/health")
+    def health() -> JSONResponse:
+        return JSONResponse({"status": "ok", "version": __version__})
+
+    @app.get("/", response_class=HTMLResponse)
+    def index(request: Request) -> HTMLResponse:
+        return upload_page(request)
+
+    @app.post("/upload", response_model=None)
+    async def upload(
+        request: Request,
+        file: Annotated[UploadFile, File()],
+        profile: Annotated[str, Form()] = "study",
+        expertise: Annotated[str, Form()] = Expertise.FAMILIAR.value,
+        known_terms: Annotated[str, Form()] = "",
+        ai: Annotated[str, Form()] = "off",
+        budget: Annotated[int, Form(ge=1, le=1000)] = 60,
+    ) -> Response:
+        name = file.filename or ""
+        if not name:
+            return upload_page(request, status_code=400, refusal="Choose a file to upload.")
+        suffix = Path(name).suffix.lower()
+        if suffix not in ACCEPTED_EXTENSIONS:
+            return upload_page(
+                request,
+                status_code=400,
+                refusal=(
+                    f"“{name}” was refused: {suffix or 'files without an extension'} cannot be "
+                    f"read. Upload a PDF, EPUB, Markdown or text file "
+                    f"({', '.join(ACCEPTED_EXTENSIONS)})."
+                ),
+            )
+        data = bytearray()
+        while chunk := await file.read(READ_CHUNK):
+            data.extend(chunk)
+            if len(data) > settings.max_upload_bytes:
+                return upload_page(
+                    request,
+                    status_code=413,
+                    refusal=(
+                        f"“{name}” was refused: it is larger than the "
+                        f"{settings.max_upload_bytes // (1024 * 1024)} MB limit."
+                    ),
+                )
+        if not data:
+            return upload_page(request, status_code=400, refusal=f"“{name}” is empty.")
+        if profile not in {p for p, _ in profile_names()}:
+            return upload_page(request, status_code=400, refusal=f"No profile {profile!r}.")
+        if expertise not in {e.value for e in Expertise}:
+            return upload_page(request, status_code=400, refusal=f"No expertise {expertise!r}.")
+
+        options = JobOptions(
+            profile=profile,
+            expertise=expertise,
+            known_terms=[t.strip() for t in known_terms.replace("\n", ",").split(",") if t.strip()],
+            # Asking for AI when Claude is unavailable is not refused: the build runs in local
+            # mode and the result page says why. The form greys the choice out anyway.
+            ai=ai == "on",
+            budget=budget,
+        )
+        job = store.create(name, bytes(data), options)
+        runner.submit(job.id)
+        return RedirectResponse(f"/jobs/{job.id}", status_code=303)
+
+    @app.get("/jobs/{job_id}", response_class=HTMLResponse)
+    def job_page(request: Request, job_id: str) -> HTMLResponse:
+        return page(request, "job.html", **_progress(job_or_404(job_id)))
+
+    @app.get("/jobs/{job_id}/progress", response_class=HTMLResponse)
+    def job_progress(request: Request, job_id: str) -> HTMLResponse:
+        return page(request, "_progress.html", **_progress(job_or_404(job_id)))
+
+    @app.get("/programmes/{job_id}", response_model=None)
+    def result_page(request: Request, job_id: str) -> Response:
+        job = job_or_404(job_id)
+        if not job.done:
+            return RedirectResponse(f"/jobs/{job_id}", status_code=303)
+        directory = store.directory(job_id)
+        script = results.read_script(directory)
+        manifest = results.read_manifest(directory)
+        doc = results.read_document(directory)
+        inspection = (
+            inspect_document(doc, load_profile(job.options.profile, Settings()), show=0)
+            if doc is not None
+            else None
+        )
+        return page(
+            request,
+            "result.html",
+            job=job,
+            downloads=results.available_downloads(directory),
+            playable=results.playable(directory),
+            chapters=results.chapters(script, directory) if script else [],
+            lines=results.script_lines(script) if script else [],
+            dropped=manifest.get("dropped", []),
+            notes=manifest.get("notes", []),
+            degraded=results.degraded(manifest),
+            elaboration=manifest.get("elaboration"),
+            drop_report=results.read_text(directory, "drop-report.md"),
+            inspection=inspection,
+            field_report=results.read_field_report(directory),
+        )
+
+    @app.get("/programmes/{job_id}/download/{name}")
+    def download(job_id: str, name: str) -> FileResponse:
+        job_or_404(job_id)
+        if name not in results.DOWNLOADS:
+            raise HTTPException(404, f"{name!r} is not something a programme offers")
+        path = store.directory(job_id) / name
+        if not path.is_file():
+            raise HTTPException(404, f"this programme has no {name}")
+        return FileResponse(
+            path, media_type=results.MEDIA_TYPES.get(path.suffix), filename=f"{job_id}-{name}"
+        )
+
+    @app.get("/programmes/{job_id}/play")
+    def play(job_id: str) -> FileResponse:
+        """The audio inline, for the player. FileResponse answers range requests, which is
+        what lets the browser seek -- and so what makes the chapter links work at all."""
+        job_or_404(job_id)
+        directory = store.directory(job_id)
+        name = results.playable(directory)
+        if name is None:
+            raise HTTPException(404, "this programme has no audio")
+        return FileResponse(
+            directory / name,
+            media_type=results.MEDIA_TYPES[Path(name).suffix],
+            content_disposition_type="inline",
+            filename=name,
+        )
+
+    @app.get("/programmes/{job_id}/zip")
+    def download_zip(job_id: str) -> Response:
+        job_or_404(job_id)
+        data = results.zip_bytes(store.directory(job_id), job_id)
+        return Response(
+            data,
+            media_type="application/zip",
+            headers={"Content-Disposition": f'attachment; filename="{job_id}.zip"'},
+        )
+
+    @app.get("/programmes/{job_id}/explain/{beat_id}", response_class=HTMLResponse)
+    def explain(request: Request, job_id: str, beat_id: str) -> HTMLResponse:
+        job_or_404(job_id)
+        directory = store.directory(job_id)
+        script = results.read_script(directory)
+        if script is None:
+            raise HTTPException(404, "this programme has no script")
+        try:
+            found = explain_beat(script, beat_id, results.read_document(directory))
+        except KeyError:
+            raise HTTPException(404, f"no beat {beat_id!r} in this programme") from None
+        # The same fragment serves HTMX (swapped into the panel) and a plain link (a page of
+        # its own), so click-to-explain works with JavaScript off.
+        template = "_explain.html" if request.headers.get("HX-Request") else "explain.html"
+        return page(request, template, job_id=job_id, beat=found)
+
+    @app.get("/library", response_class=HTMLResponse)
+    def library(request: Request) -> HTMLResponse:
+        return page(request, "library.html", jobs=store.all())
+
+    @app.get("/study", response_class=HTMLResponse)
+    def study(request: Request, graded: str | None = None) -> HTMLResponse:
+        session = review.study_session(store.workspace, count=1)
+        return page(
+            request,
+            "study.html",
+            question=session["questions"][0] if session["questions"] else None,
+            counts=session["counts"],
+            total_cards=session["total_cards"],
+            status=review.review_status(store.workspace),
+            graded=graded,
+        )
+
+    @app.post("/study/grade")
+    def grade(
+        card_id: Annotated[str, Form()],
+        programme_id: Annotated[str, Form()],
+        correct: Annotated[str, Form()],
+        concept_id: Annotated[str, Form()] = "",
+    ) -> RedirectResponse:
+        job_or_404(programme_id)
+        result = review.grade_card(
+            store.workspace,
+            card_id,
+            programme_id,
+            correct == "yes",
+            concept_id=concept_id or None,
+        )
+        return RedirectResponse(f"/study?graded={result['next_review']}", status_code=303)
+
+    @app.get("/settings", response_class=HTMLResponse)
+    def settings_page(request: Request) -> HTMLResponse:
+        wanted = {("speech", "piper"), ("tools", "ffmpeg")}
+        checks = [claude.get(), *(c for c in survey() if (c.group, c.name) in wanted)]
+        voice = settings.piper_voice
+        return page(
+            request,
+            "settings.html",
+            checks=checks,
+            data_dir=settings.data_dir.resolve(),
+            piper_voice=voice,
+            piper_voice_found=Path(voice).is_file() if voice else None,
+        )
+
+    return app
+
+
+def _progress(job: Job) -> dict[str, Any]:
+    """The nine stages in documented order, each with its outcome so far, then speech."""
+    steps = list(STAGES) + ([SPEAK_STAGE] if job.options.speak else [])
+    return {"job": job, "steps": [(name, job.stage(name)) for name in steps]}

@@ -125,10 +125,15 @@ review block interleaves.
 
 **In:** `script.json`. **Out:** the four artefacts.
 
-Four views of one script, deliberately different. `audio.md` is only what gets said. `study.md`
+Five views of one script, deliberately different. `audio.md` is only what gets said. `study.md`
 keeps everything the audio had to leave behind, with a page number on each claim. `cards.json` is
 the retrieval pool. `manifest.json` is the audit trail, one addressable chunk per beat so a
 re-render only re-synthesises what changed.
+
+`audio.txt` is `audio.md` for outside text-to-speech apps: the same spoken chunks (from
+`speech_chunks`, not re-derived), with a blank line at each pause and each section title on its own
+line, written beside it by `render`. Lint rule `TTS-06` fails the build if it holds `#`, `*`, a
+bracket or a digit.
 
 Pauses live in the manifest, not in the audio text: a break marker inside `audio.md` would be
 either unspeakable characters or words the engine reads aloud.

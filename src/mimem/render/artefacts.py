@@ -29,6 +29,10 @@ from pathlib import Path
 from typing import Any
 
 from mimem.ir import Beat, BeatType, BlockKind, Document, Script, text_sha256
+from mimem.speak.chunks import speech_chunks
+
+#: The plain-text track for outside text-to-speech apps, written beside ``audio.md``.
+AUDIO_TXT_FILE = "audio.txt"
 
 #: Beat types whose text is ours rather than the source's, marked in study.md so a reader can
 #: always tell (rule VOI-02).
@@ -54,18 +58,23 @@ class Artefacts:
     study: str
     cards: str
     manifest: str
+    #: ``audio.txt``. Defaulted so a caller that builds ``Artefacts`` by hand keeps working.
+    audio_txt: str = ""
 
     def write(self, out_dir: Path) -> list[Path]:
         out_dir.mkdir(parents=True, exist_ok=True)
         written = []
         for name, content in (
             ("audio.md", self.audio),
+            (AUDIO_TXT_FILE, self.audio_txt),
             ("study.md", self.study),
             ("cards.json", self.cards),
             ("manifest.json", self.manifest),
         ):
             path = out_dir / name
-            path.write_text(content, encoding="utf-8")
+            # newline="\n": audio.txt promises LF line endings on every platform.
+            with path.open("w", encoding="utf-8", newline="\n") as handle:
+                handle.write(content)
             written.append(path)
         return written
 
@@ -87,6 +96,7 @@ def render(
     """
     return Artefacts(
         audio=render_audio(script),
+        audio_txt=render_audio_txt(script),
         study=render_study(script, doc),
         cards=render_cards(script),
         manifest=render_manifest(script, doc, elaboration),
@@ -100,6 +110,37 @@ def render_audio(script: Script) -> str:
     """The narration track: speakable text, one paragraph per beat."""
     lines = [beat.text.strip() for beat in script.beats() if beat.text.strip()]
     return "\n\n".join(lines) + "\n"
+
+
+def render_audio_txt(script: Script) -> str:
+    """The narration for any outside text-to-speech app: plain paragraphs, no markup.
+
+    It is the text the engines voice, taken from :func:`~mimem.speak.chunks.speech_chunks`
+    rather than re-derived, so ``mimem speak`` and a pasted ``audio.txt`` say the same words.
+    What an outside app cannot be given is the silences, so a beat that owes one ends its
+    paragraph and the blank line stands in for it; beats that run on without a pause share a
+    paragraph. The planner speaks each section title as the position beat that opens the
+    section ("Part two of three. Results."), so that beat is the title: it gets a paragraph of
+    its own, rather than a second heading that would say every title twice. (Segments carry no
+    title of their own.)
+    """
+    titles = {b.id for b in script.beats() if b.type is BeatType.POSITION}
+    paragraphs: list[str] = []
+    current: list[str] = []
+    for chunk in speech_chunks(script):
+        is_title = chunk.id in titles
+        if is_title and current:
+            paragraphs.append(" ".join(current))
+            current = []
+        if chunk.text:
+            current.append(chunk.text)
+        if (chunk.has_pause or is_title) and current:
+            paragraphs.append(" ".join(current))
+            current = []
+    if current:
+        paragraphs.append(" ".join(current))
+    # Beat text is single-spaced prose but a source sentence can carry a stray line break.
+    return "\n\n".join(" ".join(p.split()) for p in paragraphs) + "\n" if paragraphs else ""
 
 
 # -- study ---------------------------------------------------------------------------------
@@ -397,5 +438,9 @@ def _elaboration_manifest(report: object) -> dict[str, Any]:
             "dollars": round(getattr(ledger, "spent", 0.0), 6),
             "calls": getattr(ledger, "calls", 0),
             "cached_reads": getattr(ledger, "cached_reads", 0),
+            # What --budget was counting. "calls" means a subscription provider: there is no
+            # dollar figure, and `by_task` is the account of what the run used.
+            "unit": getattr(ledger, "unit", "dollars"),
+            "by_task": dict(getattr(ledger, "by_task", {}) or {}),
         },
     }

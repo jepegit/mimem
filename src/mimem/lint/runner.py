@@ -15,9 +15,10 @@ from __future__ import annotations
 
 from collections import Counter
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from mimem.config import Profile
-from mimem.ir import Script
+from mimem.ir import Document, Script
 from mimem.lint.artefact_rules import Bundle, artefact_rules
 from mimem.lint.rules import DEFAULT_RULES, LintRule, Severity, Violation
 from mimem.lint.script_rules import ScriptRule, script_rules
@@ -102,6 +103,37 @@ def lint_all(bundle: Bundle, profile: Profile | None = None) -> LintReport:
         report.checked_rules.append(rule.id)
     _sort(report)
     return report
+
+
+def lint_directory(directory: Path, profile: Profile | None = None) -> LintReport:
+    """:func:`lint_all` over a finished build directory, exactly as ``mimem lint <dir>`` runs it.
+
+    Public so that anything else reading a build back -- the field report, which must quote the
+    same violations the CLI prints -- assembles the bundle the same way. Raises
+    :class:`FileNotFoundError` when the directory lacks ``script.json``, ``doc.ir.json`` or
+    ``study.md``: a partial build cannot answer the cross-artefact rules, and a report that
+    quietly ran fewer of them would read as cleaner than it is.
+    """
+    from mimem.render import render_audio
+
+    needed = [directory / name for name in ("script.json", "doc.ir.json", "study.md")]
+    missing = [path.name for path in needed if not path.is_file()]
+    if missing:
+        raise FileNotFoundError(f"{directory} has no {', '.join(missing)}")
+    script = Script.from_json(needed[0].read_bytes())
+    doc = Document.from_json(needed[1].read_bytes())
+    audio_file, txt_file = directory / "audio.md", directory / "audio.txt"
+    audio = audio_file.read_text(encoding="utf-8") if audio_file.is_file() else render_audio(script)
+    return lint_all(
+        Bundle(
+            script,
+            doc,
+            audio,
+            needed[2].read_text(encoding="utf-8"),
+            txt_file.read_text(encoding="utf-8") if txt_file.is_file() else None,
+        ),
+        profile,
+    )
 
 
 def _sort(report: LintReport) -> None:

@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block title %}Explain {{ beat.id }}{% endblock %}
+{% block main %}
+<p><a href="/programmes/{{ job_id }}">← Back to the programme</a></p>
+<h1>Why this line exists</h1>
+{% include "_explain.html" %}
+{% endblock %}

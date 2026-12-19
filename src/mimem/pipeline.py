@@ -28,6 +28,21 @@ from mimem.plan import plan
 from mimem.render import Artefacts, render
 from mimem.triage import drop_report, triage
 
+#: The nine stages, by the names the documentation gives them (docs/building/stages.md), in the
+#: order they are documented. ``on_stage`` reports these and nothing else, so a progress display
+#: can list all nine up front and tick each one off.
+STAGES = (
+    "ingest",
+    "clean",
+    "triage",
+    "concepts",
+    "verbalize",
+    "elaborate",
+    "plan",
+    "render",
+    "lint",
+)
+
 #: What a build leaves on disk, beyond the four artefacts. Every intermediate stage is kept so
 #: that you can stop, edit the JSON by hand, and resume (PLAN section 1).
 INTERMEDIATE = ("doc.ir.json", "registry.json", "script.json", "drop-report.md")
@@ -70,15 +85,19 @@ class BuildResult:
             "cards": len(self.script.cards),
             "concepts": len(self.script.registry),
             "concepts_returning": returning,
-            "words_retained_pct": _retention(self.doc),
+            "words_retained_pct": words_retained_pct(self.doc),
             "lint_errors": len(self.lint.errors),
             "lint_warnings": len(self.lint.warnings),
             "notes": self.script.notes[:5],
         }
 
 
-def _retention(doc: Document) -> int:
-    """How much of the document survived triage, as a percentage of its words."""
+def words_retained_pct(doc: Document) -> int:
+    """How much of the document survived triage, as a percentage of its words.
+
+    Public because the field report flags a paper whose retention is unusually low, and a second
+    way of counting "retained" would disagree with the number the build summary already shows.
+    """
     from mimem.triage.rules import retained
 
     total = doc.word_count
@@ -96,16 +115,33 @@ def build_all(
     budget: float | None = None,
     model: str | None = None,
     progress: Callable[[str, str], None] | None = None,
+    on_stage: Callable[[str, str], None] | None = None,
 ) -> BuildResult:
     """Stages 1 through 9: a source document to a checked programme on disk.
 
     ``client`` is stage 6. Leave it ``None`` and the elaboration layer is skipped entirely, which
     is the default everywhere: no model is called unless somebody asks for one.
+
+    ``on_stage(name, outcome)`` is called as each of :data:`STAGES` finishes, with ``outcome``
+    ``"done"`` or ``"skipped"``. Stage 6 is reported as skipped in local mode rather than left
+    out, because a progress list that silently has eight entries reads as a finished build that
+    did everything.
     """
     listener = listener or Listener()
-    doc = triage(clean(load(source)))
+
+    def finished(stage: str, outcome: str = "done") -> None:
+        if on_stage is not None:
+            on_stage(stage, outcome)
+
+    doc = load(source)
+    finished("ingest")
+    doc = clean(doc)
+    finished("clean")
+    doc = triage(doc)
+    finished("triage")
 
     registry = build_registry(doc, listener)
+    finished("concepts")
 
     # Crops first. study.md links them, and stage 6 *sends* them -- a figure cannot be described
     # from a picture that has not been rendered yet. Failing to render one costs a picture and
@@ -126,8 +162,15 @@ def build_all(
             model=model,
             progress=progress,
         )
+    finished("elaborate", "done" if client is not None else "skipped")
 
     script = plan(doc, registry, profile, listener)
+    # Stage 5 is not a separate call: the verbalizers run inside the planner, on every beat as
+    # it is written (docs/building/stages.md, "applied during planning"). So it finishes when
+    # planning does, and is reported there -- after stage 6, which is when it really happens --
+    # rather than being announced early for the sake of the numbering.
+    finished("verbalize")
+    finished("plan")
     artefacts = render(script, doc, elaboration)
 
     (out_dir / "doc.ir.json").write_text(doc.to_json(), encoding="utf-8")
@@ -135,6 +178,12 @@ def build_all(
     (out_dir / "script.json").write_text(script.to_json(), encoding="utf-8")
     (out_dir / "drop-report.md").write_text(drop_report(doc), encoding="utf-8")
     written = artefacts.write(out_dir)
+    finished("render")
+
+    report = lint_all(
+        Bundle(script, doc, artefacts.audio, artefacts.study, artefacts.audio_txt), profile
+    )
+    finished("lint")
 
     return BuildResult(
         out_dir=out_dir,
@@ -142,7 +191,7 @@ def build_all(
         registry=registry,
         script=script,
         artefacts=artefacts,
-        lint=lint_all(Bundle(script, doc, artefacts.audio, artefacts.study), profile),
+        lint=report,
         elaboration=elaboration,
         written=[*written, *(out_dir / name for name in INTERMEDIATE)],
     )
@@ -172,6 +221,8 @@ def replan(out_dir: Path, profile: Profile, listener: Listener | None = None) ->
         registry=registry,
         script=script,
         artefacts=artefacts,
-        lint=lint_all(Bundle(script, doc, artefacts.audio, artefacts.study), profile),
+        lint=lint_all(
+            Bundle(script, doc, artefacts.audio, artefacts.study, artefacts.audio_txt), profile
+        ),
         written=written,
     )

@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}Upload{% endblock %}
+{% block main %}
+<h1>Turn a document into a programme</h1>
+<p>Upload a paper. You get a script for any text-to-speech app, a narrated programme you can play
+here, and question cards to study later.</p>
+
+{% if refusal %}
+<div class="banner error" role="alert" id="refusal"><strong>Not accepted.</strong> {{ refusal }}</div>
+{% endif %}
+
+<form action="/upload" method="post" enctype="multipart/form-data">
+  <fieldset>
+    <legend>Document</legend>
+    <label for="file">File (PDF, EPUB, Markdown or text, up to {{ max_mb }} MB)</label>
+    <input id="file" name="file" type="file" required accept="{{ accepted | join(',') }}">
+  </fieldset>
+
+  <fieldset>
+    <legend>Profile</legend>
+    {% for name, description in profiles %}
+    <div class="choice">
+      <input type="radio" id="profile-{{ name }}" name="profile" value="{{ name }}" {% if name == 'study' %}checked{% endif %}>
+      <label for="profile-{{ name }}"><strong>{{ name }}</strong> — {{ description }}</label>
+    </div>
+    {% endfor %}
+  </fieldset>
+
+  <fieldset>
+    <legend>About you</legend>
+    <label for="expertise">How familiar is the field?</label>
+    <select id="expertise" name="expertise">
+      {% for level in expertise %}
+      <option value="{{ level }}" {% if level == 'familiar' %}selected{% endif %}>{{ level }}</option>
+      {% endfor %}
+    </select>
+    <label for="known_terms">Terms you already know (comma separated, optional)</label>
+    <input id="known_terms" name="known_terms" type="text" placeholder="e.g. anode, impedance">
+  </fieldset>
+
+  <fieldset>
+    <legend>AI explanations (Claude)</legend>
+    {% if claude.ok %}
+    <div class="choice">
+      <input type="radio" id="ai-on" name="ai" value="on">
+      <label for="ai-on">AI on — Claude writes glosses, concrete images and analogies, checked against the paper. Uses your Claude plan.</label>
+    </div>
+    <div class="choice">
+      <input type="radio" id="ai-off" name="ai" value="off" checked>
+      <label for="ai-off">AI off — local only, nothing leaves this machine.</label>
+    </div>
+    <label for="budget">Most Claude calls for this build</label>
+    <input id="budget" name="budget" type="number" min="1" max="1000" value="{{ default_budget }}">
+    <p class="hint">Claude: {{ claude.detail }}</p>
+    {% else %}
+    <div class="choice">
+      <input type="radio" id="ai-on" name="ai" value="on" disabled aria-describedby="ai-why">
+      <label for="ai-on" class="disabled">AI on</label>
+    </div>
+    <div class="choice">
+      <input type="radio" id="ai-off" name="ai" value="off" checked>
+      <label for="ai-off">AI off — local only.</label>
+    </div>
+    <p class="hint" id="ai-why">AI is unavailable: {{ claude.detail }}.{% if claude.fix %} To turn it on: <code>{{ claude.fix }}</code>{% endif %}</p>
+    {% endif %}
+  </fieldset>
+
+  <fieldset>
+    <legend>Voice</legend>
+    <p>Speech engine: <strong>{{ engine }}</strong>{% if engine == 'piper' and piper_voice %}, voice <code>{{ piper_voice }}</code>{% endif %}.
+    {% if engine == 'silent' %}The programme will be silence of the right length: the player and chapters work, but there is no voice. <a href="/settings">How to add Piper</a>.{% endif %}</p>
+  </fieldset>
+
+  <button type="submit">Build</button>
+</form>
+{% endblock %}

@@ -1,0 +1,15 @@
+.git
+.venv
+**/__pycache__
+.mypy_cache
+.pytest_cache
+.ruff_cache
+dist
+site
+mimem-data
+example-data
+local
+out
+.env
+tests
+docs

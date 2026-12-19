@@ -163,6 +163,9 @@ class Profile(BaseModel):
     #: then cuts the analogy, the emphasis and the callbacks. On a five-minute programme that is
     #: an optimisation nobody asked for, of a quantity nobody is short of.
     duration_floor_seconds: float = 600.0
+    #: Set, the profile is a *brief* of about this many minutes: a model writes it from the
+    #: paper (:mod:`mimem.brief`) instead of the planner reading the paper aloud.
+    brief_minutes: float | None = Field(default=None, gt=0)
     segments: SegmentBudget = Field(default_factory=SegmentBudget)
     pauses: PauseBudget = Field(default_factory=PauseBudget)
 

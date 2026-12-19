@@ -27,6 +27,7 @@ from mimem.llm.schemas import (
     MAX_ANCHOR_WORDS,
     AnalogyOut,
     AnchorOut,
+    BriefOut,
     CompressOut,
     FigureOut,
     GlossOut,
@@ -312,6 +313,51 @@ data, that is low confidence, and low confidence means the description will not 
         effort=EFFORT_HIGH,
         max_tokens=800,
         images=(image,) if image else (),
+    )
+
+
+def brief(document: str, words: int, listener: Listener | None = None) -> Request:
+    """The whole paper in a few minutes (:mod:`mimem.brief`).
+
+    The one task that decides what to say rather than how to say it, so it has to show where
+    every sentence came from. Digits, against the house style, because the check that a number is
+    the paper's own can only read digits; the verbalizer speaks them afterwards.
+
+    *Degrades to:* nothing. There is no brief without a model, and the build says so.
+    """
+    instruction = f"""\
+Write a spoken brief of this paper for a busy person who wants to know what it says. They will
+not hear the paper itself. Aim for about {words} words in all.
+
+{_listener_note(listener)}
+
+Four parts, each a list of points of one or two sentences that follow on from each other:
+- problem: what question the paper takes up and why it matters. About 15% of the words.
+- method: what they did, in enough detail to judge the results. About 25%.
+- results: what they found, the main result first, with its headline numbers. About 40%.
+- limits: the limits and open questions the paper itself states. About 20%. If it states none,
+  leave this empty; do not supply your own.
+
+Every paragraph of the paper has a number in square brackets. For each point, list in `sources`
+the numbers of the paragraphs that say it. Every number and every direction (higher, lower, more,
+less) in a point is checked against exactly those paragraphs, and a point that fails is left out.
+
+One exception to the house style: write every number in digits, exactly as the paper writes it,
+with its unit. Do not round, convert or calculate, and do not spell numbers out. Use few of them:
+only the ones the listener would want to repeat to a colleague.
+
+Say "the authors" or "they", not "we". Name a thing in words the first time, rather than by an
+abbreviation, and leave out abbreviations you do not need again. Begin each point with a noun,
+not with "it" or "this". No brackets, no lists inside a point, no paragraph numbers in the text.
+"""
+    return Request(
+        task="brief",
+        system=SYSTEM,
+        document=document,
+        instruction=instruction,
+        schema=BriefOut,
+        effort=EFFORT_HIGH,
+        max_tokens=8000,
     )
 
 

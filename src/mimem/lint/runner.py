@@ -23,6 +23,9 @@ from mimem.lint.artefact_rules import Bundle, artefact_rules
 from mimem.lint.rules import DEFAULT_RULES, LintRule, Severity, Violation
 from mimem.lint.script_rules import ScriptRule, script_rules
 
+#: Why a rule with ``needs_questions`` did not run.
+NO_QUESTIONS = "a brief asks no questions"
+
 
 @dataclass
 class LintReport:
@@ -76,6 +79,8 @@ def lint_script(
     from mimem.render import render_audio
 
     structural = rules if rules is not None else script_rules(profile)
+    exempt = [rule for rule in structural if script.brief and rule.needs_questions]
+    structural = tuple(rule for rule in structural if rule not in exempt)
     report = LintReport(checked_rules=[r.id for r in structural])
     for rule in structural:
         report.violations.extend(rule.check(script))
@@ -86,6 +91,7 @@ def lint_script(
     report.skipped = [
         f"{rule.id}: needs the source document and the written track" for rule in artefact_rules()
     ]
+    report.skipped += [f"{rule.id}: {NO_QUESTIONS}" for rule in exempt]
     _sort(report)
     return report
 
@@ -94,10 +100,10 @@ def lint_all(bundle: Bundle, profile: Profile | None = None) -> LintReport:
     """Every rule there is: the plan, the narration, and the differences between the artefacts.
 
     This is what ``mimem build`` runs and what CI enforces. Nothing is skipped, so ``clean``
-    from here means clean.
+    from here means clean -- except on a brief, which asks no questions, and the report says so.
     """
     report = lint_script(bundle.script, bundle.audio, profile)
-    report.skipped = []
+    report.skipped = [reason for reason in report.skipped if reason.endswith(NO_QUESTIONS)]
     for rule in artefact_rules(profile):
         report.violations.extend(rule.check(bundle))
         report.checked_rules.append(rule.id)

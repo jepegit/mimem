@@ -128,7 +128,7 @@ so a key cannot be billed by accident.
 ## A tour of the pages
 
 **Upload** (`/`). Choose a PDF, EPUB, Markdown or text file of up to 50 MB. Anything else is
-refused with the reason. Pick a profile (`skim`, `study` or `drill` — [what they
+refused with the reason. Pick a profile (`brief`, `skim`, `study` or `drill` — [what they
 change](tuning.md)), say how familiar the field is and which terms you already know, and choose
 AI on or off. "AI on" is greyed out, with the reason and the fix, when Claude is not available.
 With AI on, "Most Claude calls" caps how much of your plan one build may use. **Describe

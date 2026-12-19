@@ -113,6 +113,31 @@ class FigureOut(Out):
     confidence: float = Field(ge=0.0, le=1.0)
 
 
+class BriefPoint(Out):
+    """One thing a brief says, and the numbered paragraphs it was written from (rule GRD-01)."""
+
+    text: str = Field(min_length=1, max_length=500)
+    sources: list[int] = Field(
+        min_length=1, max_length=6, description="numbers of the paragraphs that say this"
+    )
+
+
+class BriefOut(Out):
+    """A whole paper in about five minutes (:mod:`mimem.brief`).
+
+    Four fields rather than one text, for the reason :class:`FigureOut` has six: the parts are
+    then a schema property. ``limits`` may be empty, because a paper that states none must not
+    push a model into supplying some.
+    """
+
+    problem: list[BriefPoint] = Field(min_length=1, max_length=8)
+    method: list[BriefPoint] = Field(min_length=1, max_length=10)
+    results: list[BriefPoint] = Field(min_length=1, max_length=14)
+    limits: list[BriefPoint] = Field(
+        default_factory=list, max_length=8, description="limits the paper itself states"
+    )
+
+
 class VerifyOut(Out):
     """The entailment verdict (rule GRD-02)."""
 

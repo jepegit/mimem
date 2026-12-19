@@ -18,10 +18,10 @@ here, and question cards to study later.</p>
 
   <fieldset>
     <legend>Profile</legend>
-    {% for name, description in profiles %}
+    {% for name, description, needs_ai in profiles %}
     <div class="choice">
-      <input type="radio" id="profile-{{ name }}" name="profile" value="{{ name }}" {% if name == 'study' %}checked{% endif %}>
-      <label for="profile-{{ name }}"><strong>{{ name }}</strong> — {{ description }}</label>
+      <input type="radio" id="profile-{{ name }}" name="profile" value="{{ name }}" {% if name == 'study' %}checked{% endif %}{% if needs_ai %} data-needs-ai{% if not claude.ok %} disabled{% endif %}{% endif %}>
+      <label for="profile-{{ name }}"{% if needs_ai and not claude.ok %} class="disabled"{% endif %}><strong>{{ name }}</strong> — {{ description }}</label>
     </div>
     {% endfor %}
   </fieldset>
@@ -94,4 +94,10 @@ here, and question cards to study later.</p>
 
   <button type="submit">Build</button>
 </form>
+<script>
+  // A refused upload loses the chosen file, so choosing a profile that needs AI turns it on.
+  document.querySelectorAll("input[data-needs-ai]").forEach(function (profile) {
+    profile.addEventListener("change", function () { document.getElementById("ai-on").checked = true; });
+  });
+</script>
 {% endblock %}

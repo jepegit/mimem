@@ -156,6 +156,10 @@ def _split_exponent(symbol: str) -> tuple[str, int]:
     # "H2" is hydrogen far more often than it is square henries.
     if exponent > 1 and stem not in _DIMENSIONAL:
         return symbol, 1
+    # Nobody writes a unit to the power one or zero, so there the digit is always part of a name.
+    # A paper's weight matrix "W1" was spoken as "watts", with nothing for lint to object to.
+    if exponent in (0, 1):
+        return symbol, 1
     return stem, exponent
 
 

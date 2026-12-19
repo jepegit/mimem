@@ -220,7 +220,10 @@ class NumberVerbalizer:
     ) -> None:
         self.fidelity = fidelity
         self.significant_figures = significant_figures
-        num = r"[-−+]?\d[\d,]*(?:\.\d+)?"
+        # A comma belongs to the number only with a digit after it. Taking a trailing one let the
+        # number reach past it for a unit: "of size 10, W2 is" was "of size ten watts two is".
+        whole = r"\d(?:[\d,]*\d)?"
+        num = rf"[-−+]?{whole}(?:\.\d+)?"
         unit = rf"(?:\s*(?P<u{{n}}>{UNIT_TOKEN.pattern}))?"
         self._passes: list[tuple[re.Pattern[str], str]] = [
             (re.compile(r"\b(?P<y>\d{4})-(?P<m>\d{2})-(?P<d>\d{2})\b"), "date"),
@@ -240,8 +243,8 @@ class NumberVerbalizer:
             # keeps "COVID-19" and "4680-cell" intact: neither has a digit before the dash.
             (
                 re.compile(
-                    rf"(?<![\w.])(?P<lo>\d[\d,]*(?:\.\d+)?)\s*[{_MINUS}]\s*"
-                    rf"(?P<hi>\d[\d,]*(?:\.\d+)?)" + unit.format(n="3")
+                    rf"(?<![\w.])(?P<lo>{whole}(?:\.\d+)?)\s*[{_MINUS}]\s*"
+                    rf"(?P<hi>{whole}(?:\.\d+)?)" + unit.format(n="3")
                 ),
                 "range",
             ),

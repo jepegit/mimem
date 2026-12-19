@@ -19,6 +19,8 @@ from __future__ import annotations
 
 import re
 
+from mimem.verbalize.units import UNIT_TOKEN, is_unit
+
 #: An acronym as journals write them: capitals, sometimes with digits or a trailing plural s.
 ACRONYM = re.compile(r"^[A-Z][A-Za-z0-9]{0,9}s?$")
 
@@ -41,8 +43,19 @@ def _replace(match: re.Match[str]) -> str:
     if ACRONYM.match(inner):
         return f", or {inner},"
     if len(inner.split()) <= MAX_ASIDE_WORDS:
-        return f", {inner},"
+        return f", {inner}" if _is_uncertainty(match, inner) else f", {inner},"
     return ""
+
+
+def _is_uncertainty(match: re.Match[str], inner: str) -> bool:
+    """``228.561(7) Å3``: the bracket is welded to a value whose unit comes after it.
+
+    A closing comma there cuts the unit off, and its exponent then reaches the audio as a digit.
+    """
+    if not inner.isdigit() or not re.search(r"\d\(", match.string[: match.start(1)][-2:]):
+        return False
+    unit = UNIT_TOKEN.match(match.string[match.end() :].lstrip())
+    return unit is not None and is_unit(unit.group(0))
 
 
 def verbalize_parentheticals(text: str) -> str:

@@ -77,8 +77,9 @@ class PrequestionsFromCards(ScriptRule):
         closed = {b.card_id for b in script.beats() if b.type is BeatType.PREQUESTION_CLOSE}
 
         # PRQ-01 asks for two to four. A document with one retrieval item cannot supply two,
-        # and inventing one would break the rule this check exists to enforce.
-        low = min(2, len(script.cards))
+        # and inventing one would break the rule this check exists to enforce. Nor can several
+        # cards that all ask the same thing: the planner will not open with one question twice.
+        low = min(2, len({c.prompt for c in script.cards}))
         if script.cards and not low <= len(asked) <= 4:
             out.append(
                 self._violation(

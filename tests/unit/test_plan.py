@@ -17,11 +17,12 @@ from itertools import pairwise
 
 from mimem.concepts import build as build_registry
 from mimem.config import Listener, Profile
-from mimem.ir import TEACHING_TYPES, BeatType, BlockKind, Document, Script, Section, Segment
+from mimem.ir import TEACHING_TYPES, BeatType, BlockKind, Card, Document, Script, Section, Segment
 from mimem.lint import lint_script, script_rules
 from mimem.lint.rules import Severity
 from mimem.plan import plan
 from mimem.plan.budget import enforce
+from mimem.plan.planner import distinct_cards
 from mimem.plan.review import interleave
 
 
@@ -90,8 +91,6 @@ def test_the_review_block_interleaves_sections(interphase_script: Script) -> Non
 
 def test_interleaving_reports_what_it_could_not_avoid() -> None:
     """One section with more questions than all the others cannot be interleaved."""
-    from mimem.ir import Card
-
     cards = [
         Card(id=f"k{i}", concept_id="c", subject="c", prompt="?", answer=".", section_id="a")
         for i in range(3)
@@ -332,6 +331,39 @@ def test_prequestions_are_drawn_from_the_whole_card_pool(
     asked = [b for b in script.opening if b.type is BeatType.PREQUESTION and b.card_id]
     assert 2 <= len(asked) <= 4
     assert {b.card_id for b in asked} <= {c.id for c in script.cards}
+
+
+def test_prequestions_ask_about_different_concepts() -> None:
+    """Rule PRQ-01. Ranking cards by their concept's budget puts one concept's cards side by side.
+
+    On the first paper built in the web app the top concept had seven cards, so all three opening
+    questions were "What did they report for degradation trajectory?" and the orientation promised
+    "degradation trajectory, degradation trajectory and degradation trajectory".
+    """
+    budgets = {"a": 3.0, "b": 2.0, "c": 1.0}
+
+    def card(id: str, concept: str | None, subject: str) -> Card:
+        prompt = f"What about {subject}?"
+        return Card(id=id, concept_id=concept, subject=subject, prompt=prompt, answer=".")
+
+    pool = [card("a1", "a", "A"), card("a2", "a", "A"), card("b1", "b", "B"), card("c1", "c", "C")]
+    assert [c.id for c in distinct_cards(pool, 3, budgets)] == ["a1", "b1", "c1"]
+
+    # A subject inside another is the same subject to a listener, whatever its rank.
+    nested = [
+        card("a1", "a", "degradation trajectory"),
+        card("b1", "b", "future degradation trajectories"),
+        card("c1", "c", "useful life"),
+    ]
+    assert [c.id for c in distinct_cards(nested, 2, budgets)] == ["a1", "c1"]
+
+    # Sections without a concept are told apart by their subject.
+    sections = [card("s1", None, "Methods"), card("s2", None, "Results")]
+    assert [c.id for c in distinct_cards(sections, 2, budgets)] == ["s1", "s2"]
+
+    # One concept is all there is: PRQ-01 still wants two, but never the same words twice.
+    other = card("a3", "a", "A").model_copy(update={"prompt": "What explains A?"})
+    assert [c.id for c in distinct_cards([*pool[:2], other], 3, budgets)] == ["a1", "a3"]
 
 
 def test_a_fallback_transition_ends_on_a_sentence_boundary(study_profile: Profile) -> None:

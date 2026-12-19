@@ -465,13 +465,40 @@ def _prequestions(ctx: _Context, cards: list[Card]) -> list[Card]:
     """Rules STR-02 and PRQ-01: two to four, drawn from the card pool, never invented."""
     low, high = PREQUESTION_BOUNDS
     wanted = min(max(low, min(high, ctx.profile.prequestions_per_document)), len(cards))
-    ranked = sorted(cards, key=lambda c: -_budget_of(ctx, c.concept_id))
-    return ranked[:wanted]
+    budgets = {cid: concept.budget for cid, concept in ctx.registry.concepts.items()}
+    return distinct_cards(cards, wanted, budgets)
 
 
-def _budget_of(ctx: _Context, concept_id: str | None) -> float:
-    concept = ctx.registry.concepts.get(concept_id or "")
-    return concept.budget if concept else 0.0
+def distinct_cards(cards: list[Card], wanted: int, budgets: dict[str, float]) -> list[Card]:
+    """The best-earning cards, one per subject for as long as there are subjects to choose from.
+
+    Ranking alone put every card of the top concept first, and a paper with seven cards on one
+    concept opened with the same question three times. A subject inside another counts as the same
+    one: "future degradation trajectories" after "degradation trajectory" is heard as a repeat.
+
+    Short of subjects, a second question about one is better than too few (rule PRQ-01), but only
+    if it is worded differently. Two identical questions are one question said twice.
+    """
+    ranked = sorted(cards, key=lambda c: -budgets.get(c.concept_id or "", 0.0))
+    chosen: list[Card] = []
+    subjects: list[frozenset[str]] = []
+    for card in ranked:
+        words = _subject_words(card.subject)
+        if len(chosen) < wanted and not any(words <= s or s <= words for s in subjects):
+            chosen.append(card)
+            subjects.append(words)
+    for card in ranked:
+        if len(chosen) < wanted and card.prompt not in {c.prompt for c in chosen}:
+            chosen.append(card)
+    return chosen
+
+
+def _subject_words(subject: str) -> frozenset[str]:
+    """The words of a subject with plurals folded, enough to see one subject inside another."""
+    return frozenset(
+        re.sub(r"(?<=\w{3})s$", "", re.sub(r"ies$", "y", word))
+        for word in re.findall(r"\w+", subject.lower())
+    )
 
 
 def _body(
@@ -827,10 +854,11 @@ def _orientation(
     ctx: _Context, script: Script, prequestions: list[Card], problem: Support | None
 ) -> Beat:
     """Rule STR-01, including how long the whole thing takes."""
+    # Two of the questions may share a concept, and it should still be promised only once.
     promises = [
-        ctx.registry.concepts[c.concept_id]
-        for c in prequestions
-        if c.concept_id is not None and c.concept_id in ctx.registry.concepts
+        ctx.registry.concepts[concept_id]
+        for concept_id in dict.fromkeys(c.concept_id for c in prequestions)
+        if concept_id is not None and concept_id in ctx.registry.concepts
     ]
     return make.orientation_beat(
         ctx.factory,

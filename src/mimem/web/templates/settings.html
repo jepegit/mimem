@@ -20,9 +20,11 @@
 
 <h2>This server</h2>
 <dl>
-  <dt>Speech engine (<code>MIMEM_ENGINE</code>)</dt><dd>{{ engine }}</dd>
+  <dt>Default speech engine (<code>MIMEM_ENGINE</code>)</dt><dd>{{ engine }}</dd>
   <dt>Piper voice (<code>MIMEM_PIPER_VOICE</code>)</dt>
   <dd>{% if piper_voice %}<code>{{ piper_voice }}</code> — {{ "found" if piper_voice_found else "not found at that path" }}{% else %}not set{% if engine == 'piper' %}: Piper will use its default, which usually fails. Set <code>MIMEM_PIPER_VOICE</code> to a downloaded <code>.onnx</code> voice.{% endif %}{% endif %}</dd>
+  <dt>ElevenLabs (<code>ELEVENLABS_API_KEY</code>)</dt>
+  <dd id="elevenlabs">{% if voices.elevenlabs == 'ready' %}ready, using the model <code>{{ elevenlabs_model }}</code>{% elif voices.elevenlabs == 'failed' %}not working: {{ voices.elevenlabs_error }}{% else %}no key set (optional){% endif %}</dd>
   <dt>Data directory (<code>MIMEM_DATA</code>)</dt><dd><code>{{ data_dir }}</code></dd>
 </dl>
 <p class="hint">Change these by setting the environment variables and restarting <code>mimem serve</code>. See the “Run the app” page in the documentation.</p>

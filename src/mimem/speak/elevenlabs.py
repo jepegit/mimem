@@ -50,6 +50,10 @@ CHANNELS = 1
 
 TIMEOUT = 180.0
 
+#: Listing voices is a small lookup that the web app's upload page waits for, so on a machine
+#: with no network it gives up long before a synthesis call would.
+LIST_TIMEOUT = 10.0
+
 
 def wrap_pcm(pcm: bytes, rate: int = DEFAULT_RATE) -> bytes:
     """Put a WAV header on headerless PCM.
@@ -103,7 +107,7 @@ class ElevenLabsEngine:
             f"{self.base_url}/voices", headers={"xi-api-key": self._key()}
         )
         try:
-            with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
+            with urllib.request.urlopen(request, timeout=LIST_TIMEOUT) as response:
                 payload = json.loads(response.read())
         except urllib.error.HTTPError as exc:
             raise _http_error(exc, self.base_url) from exc

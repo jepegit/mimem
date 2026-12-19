@@ -39,6 +39,7 @@ def settings(data_dir: Path, **overrides: Any) -> WebSettings:
         "engine": "silent",
         "background": False,
         "claude_status": lambda: UNAVAILABLE,
+        "elevenlabs_voices": lambda: None,
     }
     values.update(overrides)
     return WebSettings(**values)

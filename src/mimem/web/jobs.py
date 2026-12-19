@@ -76,6 +76,11 @@ class JobOptions:
     ai: bool = False
     budget: int = 60
     speak: bool = True
+    #: The voice chosen on the form. ``None`` is the server's default, as in every ``job.json``
+    #: written before there was a choice.
+    engine: str | None = None
+    voice: str | None = None
+    voice_name: str | None = None
 
 
 @dataclass
@@ -380,10 +385,19 @@ class JobRunner:
             log.exception("field report for %s failed", job.id)
             job.field_report_error = f"{type(exc).__name__}: {exc}"
 
+    def _engine_options(self, engine: str, voice: str | None) -> EngineOptions:
+        # Per engine, because "model" means different things: the Piper voice's path used to be
+        # passed to every engine, so ElevenLabs was asked for a model called /opt/…/lessac.onnx.
+        if engine == "piper":
+            return EngineOptions(model=voice or self.settings.piper_voice)
+        if engine == "elevenlabs":
+            return EngineOptions(voice=voice, model=self.settings.elevenlabs_model)
+        return EngineOptions(voice=voice)
+
     def _speak(self, job: Job, result: BuildResult, on_stage: Callable[[str, str], None]) -> None:
-        job.engine = self.settings.engine
+        job.engine = job.options.engine or self.settings.engine
         try:
-            engine = create(self.settings.engine, EngineOptions(model=self.settings.piper_voice))
+            engine = create(job.engine, self._engine_options(job.engine, job.options.voice))
             spoken = speak_programme(result.script, engine, result.out_dir, audio_format="mp3")
         except Exception as exc:
             # The script and its downloads are good; only the audio is missing. Say so on the

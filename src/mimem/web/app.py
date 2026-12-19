@@ -10,10 +10,12 @@ from __future__ import annotations
 
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Generic, TypeVar
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import (
     FileResponse,
     HTMLResponse,
@@ -33,11 +35,15 @@ from mimem.pipeline import STAGES
 from mimem.web import results
 from mimem.web.jobs import SPEAK_STAGE, Job, JobOptions, JobRunner, JobStore
 from mimem.web.settings import ACCEPTED_EXTENSIONS, WebSettings
+from mimem.web.voices import DEFAULT, list_voices
 
 HERE = Path(__file__).resolve().parent
 
+T = TypeVar("T")
+
 #: How long a Claude status answer is reused. ``claude auth status`` is a subprocess; the upload
 #: page should not start one on every load, and a login does not change within half a minute.
+#: The voice list is reused as long, because it is a request to ElevenLabs.
 STATUS_TTL_SECONDS = 30.0
 
 #: Upload bodies are read in pieces this size, so an oversized file is refused after reading at
@@ -45,14 +51,14 @@ STATUS_TTL_SECONDS = 30.0
 READ_CHUNK = 1 << 20
 
 
-class _StatusCache:
-    def __init__(self, probe: Any) -> None:
+class _Cached(Generic[T]):
+    def __init__(self, probe: Callable[[], T]) -> None:
         self._probe = probe
         self._lock = threading.Lock()
-        self._value: Check | None = None
+        self._value: T | None = None
         self._at = 0.0
 
-    def get(self) -> Check:
+    def get(self) -> T:
         with self._lock:
             if self._value is None or time.monotonic() - self._at > STATUS_TTL_SECONDS:
                 self._value = self._probe()
@@ -65,7 +71,8 @@ def create_app(settings: WebSettings | None = None) -> FastAPI:
     sees everything the first one wrote: nothing lives only in memory."""
     settings = settings or WebSettings.from_env()
     store = JobStore(settings.data_dir)
-    claude = _StatusCache(settings.claude_status)
+    claude = _Cached[Check](settings.claude_status)
+    voices = _Cached(lambda: list_voices(settings))
     runner = JobRunner(store, settings)
     templates = Jinja2Templates(directory=str(HERE / "templates"))
 
@@ -110,7 +117,7 @@ def create_app(settings: WebSettings | None = None) -> FastAPI:
             accepted=ACCEPTED_EXTENSIONS,
             max_mb=settings.max_upload_bytes // (1024 * 1024),
             default_budget=settings.default_budget,
-            piper_voice=settings.piper_voice,
+            voices=voices.get(),
         )
 
     # -- pages -------------------------------------------------------------------------------
@@ -132,7 +139,11 @@ def create_app(settings: WebSettings | None = None) -> FastAPI:
         known_terms: Annotated[str, Form()] = "",
         ai: Annotated[str, Form()] = "off",
         budget: Annotated[int, Form(ge=1, le=1000)] = 60,
+        voice: Annotated[str, Form()] = DEFAULT,
     ) -> Response:
+        # Off the event loop: an expired list means a request to ElevenLabs, and a slow one
+        # would otherwise stop every other page while it ran.
+        chosen = (await run_in_threadpool(voices.get)).find(voice)
         name = file.filename or ""
         if not name:
             return upload_page(request, status_code=400, refusal="Choose a file to upload.")
@@ -165,6 +176,14 @@ def create_app(settings: WebSettings | None = None) -> FastAPI:
             return upload_page(request, status_code=400, refusal=f"No profile {profile!r}.")
         if expertise not in {e.value for e in Expertise}:
             return upload_page(request, status_code=400, refusal=f"No expertise {expertise!r}.")
+        if chosen is None:
+            # Not swapped for the default: someone who picked a voice should not find out from
+            # the finished audio that they got another one.
+            return upload_page(
+                request,
+                status_code=400,
+                refusal="That voice is not available any more. Choose another and upload again.",
+            )
 
         options = JobOptions(
             profile=profile,
@@ -174,6 +193,9 @@ def create_app(settings: WebSettings | None = None) -> FastAPI:
             # mode and the result page says why. The form greys the choice out anyway.
             ai=ai == "on",
             budget=budget,
+            engine=chosen.engine,
+            voice=chosen.voice,
+            voice_name=chosen.label,
         )
         job = store.create(name, bytes(data), options)
         runner.submit(job.id)
@@ -318,6 +340,8 @@ def create_app(settings: WebSettings | None = None) -> FastAPI:
             data_dir=settings.data_dir.resolve(),
             piper_voice=voice,
             piper_voice_found=Path(voice).is_file() if voice else None,
+            voices=voices.get(),
+            elevenlabs_model=settings.elevenlabs_model,
         )
 
     return app

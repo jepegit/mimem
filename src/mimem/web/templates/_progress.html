@@ -3,15 +3,25 @@
   <p class="status status-{{ job.status }}" id="job-status">Status: <strong>{{ job.status }}</strong></p>
   <ol class="stages">
     {% for name, outcome in steps %}
-    <li class="stage {{ outcome or 'pending' }}" data-stage="{{ name }}">
-      <span class="mark" aria-hidden="true">{% if outcome == 'done' %}✓{% elif outcome == 'skipped' %}–{% elif outcome == 'failed' %}✗{% else %}·{% endif %}</span>
+    {% set speaking = name == 'speak' and job.to_speak and not outcome and not job.done %}
+    <li class="stage {{ outcome or ('running' if speaking else 'pending') }}" data-stage="{{ name }}">
+      <span class="mark" aria-hidden="true">{% if outcome == 'done' %}✓{% elif outcome == 'skipped' %}–{% elif outcome == 'failed' %}✗{% elif speaking %}▸{% else %}·{% endif %}</span>
       {{ name }}{% if outcome %} <span class="outcome">({{ outcome }})</span>{% endif %}
+      {% if speaking %}
+      <span id="speaking">{% if job.spoken < job.to_speak %}— making the audio: {{ job.spoken }} of {{ job.to_speak }} lines{% else %}— all {{ job.to_speak }} lines are read; putting them together{% endif %}</span>
+      <progress max="{{ job.to_speak }}" value="{{ job.spoken }}" aria-label="Lines read aloud"></progress>
+      {% endif %}
     </li>
     {% endfor %}
   </ol>
   {% if job.activity %}<p class="hint">Claude: {{ job.activity }}</p>{% endif %}
   {% if job.error %}<div class="banner error" role="alert"><strong>Failed.</strong> {{ job.error }}</div>{% endif %}
   {% if job.done %}
-  <p><a class="button" id="result-link" href="/programmes/{{ job.id }}">Open the result</a></p>
+  {% if job.status == 'done' and job.audio %}
+  <div class="banner info" id="ready"><strong>Ready to play.</strong> Your programme is finished.</div>
+  {% elif job.status == 'done' %}
+  <div class="banner info" id="ready"><strong>Finished, but without audio.</strong> {{ job.audio_error or "" }}</div>
+  {% endif %}
+  <p><a class="button" id="result-link" href="/programmes/{{ job.id }}">{{ "Play the programme" if job.status == 'done' and job.audio else "Open the result" }}</a></p>
   {% endif %}
 </section>

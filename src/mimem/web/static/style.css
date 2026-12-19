@@ -62,6 +62,7 @@ button, .button {
 .stage.done .mark { color: var(--ok); }
 .stage.failed .mark, .status-failed { color: var(--bad); }
 .stage.pending { color: var(--muted); }
+.stage progress { display: block; width: min(100%, 24rem); margin: 0.25rem 0 0.25rem 1.5rem; }
 .outcome { color: var(--muted); font-size: 0.9rem; }
 audio { width: 100%; }
 .chapters, .downloads { padding-left: 1.5rem; }

@@ -136,8 +136,9 @@ who reads the programme: Piper, or a voice from your ElevenLabs account.
 
 **Job** (`/jobs/…`). Builds run one at a time. The page lists the nine stages — ingest, clean,
 triage, concepts, verbalize, elaborate, plan, render, lint — and ticks each one as it finishes,
-then *speak* for the audio. *Elaborate* shows as *skipped* when AI is off. When the build ends, a
-link takes you to the result. If it failed, the reason is shown here.
+then *speak* for the audio. *Speak* is often the longest step, so it counts the lines as they are
+read. *Elaborate* shows as *skipped* when AI is off. When the build ends, the page says **Ready to
+play**, with a button that opens the result. If it failed, the reason is shown here.
 
 **Result** (`/programmes/…`):
 

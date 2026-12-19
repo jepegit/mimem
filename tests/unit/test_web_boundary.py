@@ -32,6 +32,7 @@ ALLOWED = {
     "mimem.llm.reach": "doctor's checks, for the settings page",
     "mimem.llm.claude_code": "status(), public so the app can grey out AI with the reason",
     "mimem.elaborate": "plan_requests, which `mimem elaborate --dry-run` prints",
+    "mimem.literature": "paper search and open-access download, which touch no stage",
     "mimem.explain": "what `mimem explain` and `mimem inspect` show",
     "mimem.fieldreport": "what `mimem field-report` writes, for the result page and the job",
     "mimem.recap": "write_recap, which `mimem recap` runs, and the error it raises",

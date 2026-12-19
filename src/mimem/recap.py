@@ -39,6 +39,8 @@ from mimem.llm.schemas import RecapQuestion
 from mimem.plan.beats import BeatFactory, position_beat, prompt_beats
 from mimem.render import render
 
+__all__ = ["PROFILE", "RECAP_DIR", "BriefError", "RecapResult", "write_recap"]
+
 #: Where a recap lives, inside the programme it belongs to.
 RECAP_DIR = "recap"
 

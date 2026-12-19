@@ -34,6 +34,7 @@ ALLOWED = {
     "mimem.elaborate": "plan_requests, which `mimem elaborate --dry-run` prints",
     "mimem.explain": "what `mimem explain` and `mimem inspect` show",
     "mimem.fieldreport": "what `mimem field-report` writes, for the result page and the job",
+    "mimem.recap": "write_recap, which `mimem recap` runs, and the error it raises",
     "mimem.render": "artefact file names",
     "mimem.lint": "lint report types",
     "mimem.ir": "reading script.json and doc.ir.json",

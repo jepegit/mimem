@@ -29,7 +29,6 @@ from pathlib import Path
 from typing import Any
 
 from mimem.assistant.workspace import Workspace, slugify
-from mimem.brief import BriefError
 from mimem.config import Expertise, Listener, Profile, Settings, load_listener, load_profile
 from mimem.elaborate import plan_requests
 from mimem.fieldreport import write_field_report
@@ -37,7 +36,7 @@ from mimem.llm import Cached, Client
 from mimem.llm.cost import BudgetExceededError
 from mimem.llm.providers import make_live_client
 from mimem.pipeline import BuildResult, build_all
-from mimem.recap import RECAP_DIR, write_recap
+from mimem.recap import RECAP_DIR, BriefError, write_recap
 from mimem.speak import EngineOptions, SpeechChunk, create, speak_programme, speech_chunks
 from mimem.web.settings import WebSettings
 

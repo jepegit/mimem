@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block title %}{{ paper.title }}{% endblock %}
+{% block main %}
+<h1>{{ paper.title }}</h1>
+{% include "_paper_actions.html" %}
+<p><a href="/search">Back to search</a></p>
+{% endblock %}

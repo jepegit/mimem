@@ -8,13 +8,16 @@ so the app and the CLI cannot drift into giving different answers about the same
 
 from __future__ import annotations
 
+import secrets
 import threading
 import time
+from collections import OrderedDict
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from typing import Annotated, Any, Generic, TypeVar
 
-from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import (
     FileResponse,
@@ -26,7 +29,7 @@ from fastapi.responses import (
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from mimem import __version__
+from mimem import __version__, literature
 from mimem.assistant import review
 from mimem.config import Expertise, Settings, load_profile
 from mimem.explain import explain_beat, inspect_document
@@ -50,6 +53,11 @@ STATUS_TTL_SECONDS = 30.0
 #: Upload bodies are read in pieces this size, so an oversized file is refused after reading at
 #: most one piece past the cap rather than after reading all of it.
 READ_CHUNK = 1 << 20
+
+#: How many search results the app remembers, so "Build this" can name a result by a token
+#: rather than take a URL from the form. A URL from the form would let any page that can post to
+#: this app make it fetch an address of that page's choosing.
+OFFERED_PAPERS = 1000
 
 
 class _Cached(Generic[T]):
@@ -121,6 +129,39 @@ def create_app(settings: WebSettings | None = None) -> FastAPI:
             max_mb=settings.max_upload_bytes // (1024 * 1024),
             default_budget=settings.default_budget,
             voices=voices.get(),
+        )
+
+    offered: OrderedDict[str, literature.Paper] = OrderedDict()
+    offered_lock = threading.Lock()
+
+    def offer(paper: literature.Paper) -> str:
+        token = secrets.token_urlsafe(9)
+        with offered_lock:
+            offered[token] = paper
+            while len(offered) > OFFERED_PAPERS:
+                offered.popitem(last=False)
+        return token
+
+    def offered_paper(token: str) -> literature.Paper:
+        with offered_lock:
+            paper = offered.get(token)
+        if paper is None:
+            # Forgotten on restart or pushed out by newer searches. Not an error worth a 500.
+            raise HTTPException(404, "That search result has expired. Search again.")
+        return paper
+
+    def paper_page(
+        request: Request, token: str, *, error: str | None = None, status_code: int = 200
+    ) -> HTMLResponse:
+        template = "_paper_actions.html" if request.headers.get("HX-Request") else "paper.html"
+        return page(
+            request,
+            template,
+            status_code=status_code,
+            paper=offered_paper(token),
+            token=token,
+            error=error,
+            unpaywall=settings.search_config.can_ask_unpaywall,
         )
 
     # -- pages -------------------------------------------------------------------------------
@@ -369,6 +410,69 @@ def create_app(settings: WebSettings | None = None) -> FastAPI:
             concept_id=concept_id or None,
         )
         return RedirectResponse(f"/study?graded={result['next_review']}", status_code=303)
+
+    @app.get("/search", response_class=HTMLResponse)
+    def search_page(
+        request: Request,
+        q: str = "",
+        source: Annotated[list[str] | None, Query()] = None,
+    ) -> HTMLResponse:
+        # A plain `def`, so FastAPI runs it in a worker thread: three indexes can take seconds.
+        chosen = [s for s in (source or literature.SOURCES) if s in literature.SOURCES]
+        result = (
+            literature.search(
+                q, chosen, config=settings.search_config, fetch=settings.literature_fetch
+            )
+            if q.strip()
+            else None
+        )
+        return page(
+            request,
+            "search.html",
+            query=q,
+            chosen=chosen or list(literature.SOURCES),
+            sources=literature.SOURCE_NAMES,
+            result=result,
+            results=[(offer(p), p) for p in result.papers] if result else [],
+            unpaywall=settings.search_config.can_ask_unpaywall,
+            contact_env=literature.CONTACT_EMAIL_ENV,
+        )
+
+    @app.post("/search/unpaywall", response_class=HTMLResponse)
+    def search_unpaywall(request: Request, token: Annotated[str, Form()]) -> HTMLResponse:
+        paper = offered_paper(token)
+        if paper.doi is None:
+            return paper_page(request, token, error="This paper has no DOI to look up.")
+        try:
+            found = literature.unpaywall_pdf(
+                paper.doi, settings.search_config, settings.literature_fetch
+            )
+        except literature.LiteratureError as exc:
+            return paper_page(request, token, error=str(exc))
+        if found is None:
+            return paper_page(request, token, error="Unpaywall knows of no free copy.")
+        with offered_lock:
+            offered[token] = replace(paper, pdf_url=found)
+        return paper_page(request, token)
+
+    @app.post("/search/build", response_model=None)
+    def search_build(request: Request, token: Annotated[str, Form()]) -> Response:
+        paper = offered_paper(token)
+        if paper.pdf_url is None:
+            return paper_page(
+                request, token, status_code=400, error="There is no free PDF of this paper."
+            )
+        try:
+            data = literature.download_pdf(
+                paper.pdf_url, settings.literature_fetch, settings.max_upload_bytes
+            )
+        except literature.LiteratureError as exc:
+            return paper_page(request, token, status_code=502, error=f"Not built: {exc}")
+        # The upload form's defaults. Someone who wants other choices downloads the PDF and
+        # uploads it, which the page says beside the button.
+        job = store.create(literature.pdf_filename(paper), data, JobOptions())
+        runner.submit(job.id)
+        return RedirectResponse(f"/jobs/{job.id}", status_code=303)
 
     @app.get("/settings", response_class=HTMLResponse)
     def settings_page(request: Request) -> HTMLResponse:

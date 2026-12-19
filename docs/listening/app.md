@@ -107,6 +107,8 @@ so they are still there after you stop and restart the app.
 | `MIMEM_PIPER_VOICE` | Path to a Piper voice (`.onnx`). Other voices in the same folder are offered on the upload page too. | none |
 | `ELEVENLABS_API_KEY` | Offers the voices on your ElevenLabs account | none |
 | `MIMEM_ELEVENLABS_MODEL` | The ElevenLabs model that reads | `eleven_flash_v2_5` |
+| `MIMEM_CONTACT_EMAIL` | Lets **Find papers** ask Unpaywall for free copies, and is sent to OpenAlex as its polite-pool `mailto`. Never sent unless you set it. | none |
+| `OPENALEX_API_KEY`, `SEMANTIC_SCHOLAR_API_KEY` | Higher rate limits for **Find papers**. Searching works without them. | none |
 
 For example, on macOS or Linux:
 
@@ -168,6 +170,22 @@ play**, with a button that opens the result. If it failed, the reason is shown h
   any warnings. If a section is missing from the programme, look here first.
 - **The script**: every line of the narration. Select a line to see which design rules produced
   it and the source sentence behind it.
+
+**Find papers** (`/search`). Search OpenAlex, Semantic Scholar and arXiv for a title, topic,
+author or DOI. Each result shows its authors, year, venue, citation count (arXiv does not count
+citations, and says so) and abstract. The same paper found in two indexes is shown once. If an
+index does not answer, a banner names it, so a short list never looks complete when it is not.
+
+A paper with a legal open-access PDF has **Build this**, which fetches that PDF and starts a build
+with the upload page's defaults (study profile, AI off, the default voice). For other choices,
+open the free PDF, save it and upload it. A paper with no free copy gets a link to the publisher:
+if you have access there, save the PDF and upload it. mimem fetches only the links the indexes
+list as open access, never a publisher page, and refuses a link that gives a web page instead of a
+PDF rather than looking for a download button on it. With `MIMEM_CONTACT_EMAIL` set, a paywalled
+paper also gets **Ask Unpaywall for a free copy**, which finds legal copies the indexes missed,
+such as an author's repository version.
+
+Your search words go to the indexes you tick. No email, account or key is sent unless you set one.
 
 **Library** (`/library`). Every programme in the data directory, newest first, with its status,
 length and lint result.

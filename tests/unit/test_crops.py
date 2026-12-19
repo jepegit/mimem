@@ -192,3 +192,18 @@ def test_the_manifest_records_the_region_a_crop_claims(paper: Path, tmp_path: Pa
     assert entry["region"]["x0"] == 100
     assert entry["subject"] == "A blue rectangle"
     assert entry["path"] == f"{FIGURE_DIR}/figure-1.png"
+
+
+def test_two_figures_with_one_number_keep_both_pictures(paper: Path, tmp_path: Path) -> None:
+    """Both were written to ``figure-1.png``, so the first caption got the second's picture."""
+    doc = _doc(paper, BBox(x0=100, y0=200, x1=400, y1=500))
+    second = doc.blocks[0].model_copy(deep=True, update={"id": "c2", "page": 2})
+    second.attrs["caption"]["region"] = BBox(x0=100, y0=200, x1=200, y1=300).model_dump()
+    doc.blocks.append(second)
+
+    assets = render_figures(doc, tmp_path / "out")
+
+    assert [a.path for a in assets] == ["figures/figure-1.png", "figures/figure-1-2.png"]
+    first, other = ((tmp_path / "out" / str(a.path)).read_bytes() for a in assets)
+    assert first != other
+    assert doc.blocks[0].attrs["caption"]["image"] == "figures/figure-1.png"

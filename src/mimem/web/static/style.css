@@ -65,6 +65,14 @@ button, .button {
 .stage progress { display: block; width: min(100%, 24rem); margin: 0.25rem 0 0.25rem 1.5rem; }
 .outcome { color: var(--muted); font-size: 0.9rem; }
 audio { width: 100%; }
+.paper-figure { margin: 0; }
+/* White behind the picture in dark mode too: crops are cut from a white page. */
+.paper-figure img { display: block; max-width: 100%; height: auto; background: #fff; border: 1px solid var(--line); border-radius: 4px; }
+.paper-figure figcaption { font-size: 0.92rem; margin-top: 0.4rem; }
+.paper-figure .hint { margin: 0.25rem 0 0; }
+#now-showing { margin: 0.75rem 0; }
+#now-showing img { max-height: 26rem; width: auto; }
+.gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); gap: 1.5rem; align-items: start; }
 .chapters, .downloads { padding-left: 1.5rem; }
 table { border-collapse: collapse; margin: 0.5rem 0; }
 th, td { text-align: left; padding: 0.3rem 0.75rem 0.3rem 0; border-bottom: 1px solid var(--line); vertical-align: top; }

@@ -35,6 +35,12 @@
   <h2 id="listen">Listen</h2>
   {% if playable %}
   <audio id="player" controls preload="metadata" src="/programmes/{{ job.id }}/play"></audio>
+  {% if figures | selectattr('start', 'ne', none) | list %}
+  <figure id="now-showing" class="paper-figure" hidden>
+    <a target="_blank"><img alt=""></a>
+    <figcaption></figcaption>
+  </figure>
+  {% endif %}
   {% if chapters %}
   <h3>Chapters</h3>
   <ol class="chapters">
@@ -43,17 +49,6 @@
       <span class="hint">{{ '%d:%02d' % ((c.start // 60) | int, (c.start % 60) | int) }}</span></li>
     {% endfor %}
   </ol>
-  <script>
-    // Chapter links seek the player instead of opening the bare audio file (their no-JS fallback).
-    document.querySelectorAll("a.chapter").forEach(function (link) {
-      link.addEventListener("click", function (event) {
-        var player = document.getElementById("player");
-        event.preventDefault();
-        player.currentTime = parseFloat(link.dataset.start);
-        player.play().catch(function () {});
-      });
-    });
-  </script>
   {% endif %}
   {% else %}
   <p>No audio for this programme.{% if job.audio_error %} {{ job.audio_error }}{% endif %}</p>
@@ -61,6 +56,70 @@
   {% if playable and job.audio_error %}<p class="hint">{{ job.audio_error }}</p>{% endif %}
   {% if job.engine == 'silent' %}<p class="hint">Made with the <code>silent</code> engine: correct length and chapters, no voice. <a href="/settings">Add Piper</a> for speech.</p>{% endif %}
 </section>
+
+{% if figures %}
+<section aria-labelledby="figures-h">
+  <h2 id="figures-h">Figures</h2>
+  {% if playable %}<p class="hint">Each figure also appears under the player when the programme reaches it.</p>{% endif %}
+  <div class="gallery">
+    {% for f in figures %}
+    {% set src = "/programmes/" ~ job.id ~ "/figures/" ~ (f.file | urlencode) %}
+    <figure class="paper-figure"{% if playable and f.start is not none %} data-at="{{ '%.3f' % f.start }}"{% endif %}>
+      <a href="{{ src }}" target="_blank"><img src="{{ src }}" alt="{{ f.alt }}" loading="lazy"{% if f.width and f.height %} width="{{ f.width }}" height="{{ f.height }}"{% endif %}></a>
+      <figcaption>{{ f.caption or f.label }}</figcaption>
+      <p class="hint">{{ f.label }}{% if f.page %}, page {{ f.page }}{% endif %}{% if playable and f.start is not none %} ·
+        <a class="seek" href="/programmes/{{ job.id }}/play#t={{ '%.2f' % f.start }}" data-start="{{ '%.3f' % f.start }}">{{ "Play from" if f.mentioned else "Play the nearest passage," }} {{ '%d:%02d' % ((f.start // 60) | int, (f.start % 60) | int) }}</a>{% endif %}</p>
+    </figure>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+{% if playable %}
+<script>
+  (function () {
+    var player = document.getElementById("player");
+
+    // Chapter and figure links seek the player instead of opening the bare audio file (their
+    // no-JS fallback).
+    document.querySelectorAll("a[data-start]").forEach(function (link) {
+      link.addEventListener("click", function (event) {
+        event.preventDefault();
+        player.currentTime = parseFloat(link.dataset.start);
+        player.play().catch(function () {});
+        // From the gallery, bring the player to the top so the figure under it is in view.
+        if (link.classList.contains("seek")) document.getElementById("listen").scrollIntoView();
+      });
+    });
+
+    // The figure the programme last reached stays up until the next one.
+    var panel = document.getElementById("now-showing");
+    if (!panel) return;
+    var timed = Array.from(document.querySelectorAll(".gallery [data-at]")).sort(function (a, b) {
+      return a.dataset.at - b.dataset.at;
+    });
+    var showing = null;
+    function follow() {
+      var due = null;
+      timed.forEach(function (f) {
+        // A seek can land a few milliseconds before the second it was given.
+        if (parseFloat(f.dataset.at) <= player.currentTime + 0.05) due = f;
+      });
+      if (due === showing) return;
+      showing = due;
+      panel.hidden = !due;
+      if (!due) return;
+      var from = due.querySelector("img"), to = panel.querySelector("img");
+      to.src = from.src;
+      to.alt = from.alt;
+      panel.querySelector("a").href = from.src;
+      panel.querySelector("figcaption").textContent = due.querySelector("figcaption").textContent;
+    }
+    player.addEventListener("timeupdate", follow);
+    player.addEventListener("seeked", follow);
+  })();
+</script>
+{% endif %}
 
 <section aria-labelledby="downloads-h">
   <h2 id="downloads-h">Download</h2>

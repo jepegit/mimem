@@ -144,9 +144,13 @@ play**, with a button that opens the result. If it failed, the reason is shown h
 
 - **Listen**: the programme in an audio player, with a chapter list. Selecting a chapter jumps
   the player to it.
+- **Figures**: every figure cut from a PDF, with its caption and page. While the programme plays,
+  the figure it has reached also appears under the player, and the link by a figure jumps the
+  player to it. A programme that doesn't mention a figure aloud (`skim` mentions none) shows it at
+  the nearest passage instead, and the link says so.
 - **Download**: `audio.txt` is the one to give an outside text-to-speech app (plain paragraphs,
   no markup, no digits). `audio.md` is mimem's own script, `study.md` the written companion,
-  `cards.json` the questions, the MP3, and a zip of everything. [What each file
+  `cards.json` the questions, the MP3, and a zip of everything, with the figures. [What each file
   is](../reference/artefacts.md).
 - **Lint**: the number of errors and warnings. A build with errors is marked *failed* and not
   synthesised; warnings are normal and mean "this sentence is long".

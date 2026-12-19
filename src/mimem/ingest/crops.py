@@ -86,7 +86,7 @@ def render_figures(doc: Document, out_dir: Path) -> list[Asset]:
             region = _region(block)
             assert region is not None and block.page is not None
             meta = block.attrs.get("caption", {})
-            name = _filename(meta)
+            name = _unused(_filename(meta), {Path(a.path or "").name for a in written})
             asset = _render_one(pdf, doc, block.page, region, target / name)
             if asset is None:
                 continue
@@ -143,6 +143,20 @@ def _filename(meta: dict[str, object]) -> str:
     number = str(meta.get("number", "")).strip()
     label = "table" if meta.get("label") == "table" else "figure"
     return f"{label}-{number or 'x'}.png"
+
+
+def _unused(name: str, taken: set[str]) -> str:
+    """``name``, or ``figure-1-2.png`` when this document already has a ``figure-1.png``.
+
+    Two captions can carry one number (an article bound with its supporting information). Both
+    crops went to one file, so the first caption was shown, and described from, the second
+    figure's picture.
+    """
+    path, n = Path(name), 2
+    while name in taken:
+        name = f"{path.stem}-{n}{path.suffix}"
+        n += 1
+    return name
 
 
 def _render_one(pdf: Any, doc: Document, page: int, region: BBox, path: Path) -> Asset | None:

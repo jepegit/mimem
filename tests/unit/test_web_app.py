@@ -11,6 +11,7 @@ import json
 import shutil
 import zipfile
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -20,7 +21,8 @@ from web_support import PAPER, build, client, upload
 
 from mimem.config import Settings, load_listener, load_profile
 from mimem.pipeline import STAGES, build_all
-from mimem.web.jobs import JobOptions, JobStore
+from mimem.web import jobs
+from mimem.web.jobs import Job, JobOptions, JobStore
 
 
 @pytest.fixture(scope="module")
@@ -297,3 +299,69 @@ def test_an_unfamiliar_paper_shows_its_likely_problems(tmp_path: Path) -> None:
     page = c.get(f"/programmes/{job_id}").text
     assert "likely problem" in page
     assert "Exponents written in plain text" in page
+
+
+# -- the job page while the audio is made --------------------------------------------------------
+
+
+def _running_job(data_dir: Path, **fields: object) -> str:
+    store = JobStore(data_dir)
+    job = store.create("paper.pdf", b"x", JobOptions())
+    job.status = "running"
+    for name, value in fields.items():
+        setattr(job, name, value)
+    store.save(job)
+    return job.id
+
+
+def test_the_job_page_counts_the_lines_read(tmp_path: Path) -> None:
+    app = client(tmp_path)
+    job_id = _running_job(tmp_path, spoken=42, to_speak=228)
+    page = app.get(f"/jobs/{job_id}/progress").text
+    assert "42 of 228 lines" in page
+    assert "Ready to play" not in page
+    job_id = _running_job(tmp_path, spoken=228, to_speak=228)
+    assert "putting them together" in app.get(f"/jobs/{job_id}/progress").text
+
+
+def test_speech_progress_is_saved_and_claudes_last_task_is_not_left_behind(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The page showed "Claude: split: …" for minutes after Claude had finished."""
+    saved: list[tuple[int, int, str]] = []
+    current: list[Job] = []
+    original = JobStore.save
+
+    def recording(self: JobStore, job: Job) -> None:
+        saved.append((job.spoken, job.to_speak, job.activity))
+        current[:] = [job]
+        original(self, job)
+
+    def noisy_build(*args: Any, on_stage: Any, **kwargs: Any) -> Any:
+        def staged(name: str, outcome: str) -> None:
+            if name == "elaborate":
+                current[0].activity = "split: a long sentence"
+            on_stage(name, outcome)
+
+        return build_all(*args, on_stage=staged, **kwargs)
+
+    monkeypatch.setattr(JobStore, "save", recording)
+    monkeypatch.setattr(jobs, "build_all", noisy_build)
+    app = client(tmp_path)
+    job_id = build(app)
+
+    speech = [s for s in saved if s[1]]
+    total = speech[0][1]
+    assert speech[0] == (0, total, "")  # announced before the first line, which can be slow
+    assert {s[0] for s in speech} == set(range(total + 1))
+    assert all(activity == "" for _, _, activity in saved)
+    page = app.get(f"/jobs/{job_id}").text
+    assert "Ready to play" in page and "Play the programme" in page
+
+
+def test_a_build_without_audio_does_not_say_ready_to_play(tmp_path: Path) -> None:
+    app = client(tmp_path)
+    job_id = _running_job(tmp_path, status="done", audio_error="EngineError: no voice")
+    page = app.get(f"/jobs/{job_id}").text
+    assert "Finished, but without audio" in page and "no voice" in page
+    assert "Ready to play" not in page

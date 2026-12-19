@@ -36,7 +36,7 @@ from mimem.llm import Cached, Client
 from mimem.llm.cost import BudgetExceededError
 from mimem.llm.providers import make_live_client
 from mimem.pipeline import BuildResult, build_all
-from mimem.speak import EngineOptions, create, speak_programme
+from mimem.speak import EngineOptions, SpeechChunk, create, speak_programme, speech_chunks
 from mimem.web.settings import WebSettings
 
 log = logging.getLogger("mimem.web")
@@ -93,8 +93,13 @@ class Job:
     options: JobOptions
     status: str = "queued"  # queued | running | done | failed
     stages: list[dict[str, str]] = field(default_factory=list)
-    #: What stage 6 is doing right now, for the job page. Cleared when the build ends.
+    #: What stage 6 is doing right now, for the job page. Cleared when that stage ends: it used to
+    #: stay until the build did, so the page showed Claude's last task all through the speech.
     activity: str = ""
+    #: Lines read aloud so far, and how many there are. The total is 0 until speech starts. With
+    #: a hosted voice this is the longest step, and the page looked stuck without a count.
+    spoken: int = 0
+    to_speak: int = 0
     error: str | None = None
     finished: str | None = None
     title: str | None = None
@@ -326,6 +331,7 @@ class JobRunner:
 
         def on_stage(name: str, outcome: str) -> None:
             job.stages.append({"name": name, "outcome": outcome, "at": now()})
+            job.activity = ""
             self.store.save(job)
 
         def progress(task: str, subject: str) -> None:
@@ -396,9 +402,18 @@ class JobRunner:
 
     def _speak(self, job: Job, result: BuildResult, on_stage: Callable[[str, str], None]) -> None:
         job.engine = job.options.engine or self.settings.engine
+
+        def progress(index: int, total: int, chunk: SpeechChunk, reused: bool) -> None:
+            job.spoken, job.to_speak = index + 1, total
+            self.store.save(job)
+
+        job.to_speak = len(speech_chunks(result.script))
+        self.store.save(job)
         try:
             engine = create(job.engine, self._engine_options(job.engine, job.options.voice))
-            spoken = speak_programme(result.script, engine, result.out_dir, audio_format="mp3")
+            spoken = speak_programme(
+                result.script, engine, result.out_dir, audio_format="mp3", progress=progress
+            )
         except Exception as exc:
             # The script and its downloads are good; only the audio is missing. Say so on the
             # result page rather than failing a build whose text a listener can still use.

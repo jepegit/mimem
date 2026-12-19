@@ -464,7 +464,8 @@ def _test_elevenlabs(settings: WebSettings) -> Check:
     try:
         found = settings.elevenlabs_voices() or []
     except EngineError as exc:
-        return Check("speech", "elevenlabs", State.FAILED, str(exc))
+        # Without the JSON the service sent after it, which says the same thing less clearly.
+        return Check("speech", "elevenlabs", State.FAILED, str(exc).split(": {")[0])
     count = f"{len(found)} voice{'' if len(found) == 1 else 's'}"
     return Check("speech", "elevenlabs", State.READY, f"it can list {count}")
 

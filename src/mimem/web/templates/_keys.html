@@ -1,6 +1,6 @@
 <section id="keys" aria-labelledby="keys-h" aria-live="polite">
 <h2 id="keys-h">Keys</h2>
-<p>Both are optional. A key takes effect as soon as you save it. It is kept on this machine, with your programmes, and is never shown here again.</p>
+<p>Both are optional. A key takes effect as soon as you save it. It is kept on this machine, with your programmes. After that, only its last four characters are shown.</p>
 {% for k in keys %}
 {% set name = k.kind.name %}
 <form class="key" id="key-{{ name }}" action="/settings/keys/{{ name }}" method="post">

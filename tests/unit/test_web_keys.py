@@ -186,5 +186,5 @@ def test_testing_the_elevenlabs_key_lists_the_voices(tmp_path: Path) -> None:
     assert app.post(url).status_code == 409, "there is nothing to test yet"
     _save(app, ELEVENLABS, ELEVEN)
     assert "Works: it can list 1 voice" in app.post(url).text
-    answers[0] = EngineError("elevenlabs rejected the key (401)")
-    assert "Does not work: elevenlabs rejected the key (401)" in app.post(url).text
+    answers[0] = EngineError('elevenlabs rejected the key (401): {"detail": "no"}')
+    assert "Does not work: elevenlabs rejected the key (401)</span>" in app.post(url).text

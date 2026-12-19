@@ -72,7 +72,7 @@ def tidy(name: str, pasted: str) -> str:
     if not value:
         raise KeyRefusedError("Paste a key first.")
     if not MIN_LENGTH <= len(value) <= MAX_LENGTH or not (value.isascii() and value.isprintable()):
-        raise KeyRefusedError("That doesn’t look like a key. Copy it again, and only the key.")
+        raise KeyRefusedError("That does not look like a key. Copy it again, and only the key.")
     if name == CLAUDE and value.startswith("sk-ant-api"):
         raise KeyRefusedError(
             "That is an Anthropic API key, which is billed per use. The app uses a subscription "

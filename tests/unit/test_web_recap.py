@@ -42,7 +42,7 @@ def made(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Any, str, _Wr
     app = client(tmp_path, claude_status=lambda: READY)
     programme = build(app)
     writer = _Writer("The authors ran an experiment.")
-    monkeypatch.setattr(jobs, "make_live_client", lambda *_: writer)
+    monkeypatch.setattr(jobs, "make_live_client", lambda *_, **__: writer)
     return app, programme, writer
 
 

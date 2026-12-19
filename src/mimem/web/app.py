@@ -16,6 +16,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 from typing import Annotated, Any, Generic, TypeVar
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
@@ -33,11 +34,13 @@ from mimem import __version__, literature
 from mimem.assistant import review
 from mimem.config import Expertise, Settings, load_profile
 from mimem.explain import explain_beat, inspect_document
-from mimem.llm.reach import Check, survey
+from mimem.llm.reach import Check, State, probe, survey
 from mimem.pipeline import STAGES
 from mimem.recap import RECAP_DIR
+from mimem.speak import EngineError
 from mimem.web import results
 from mimem.web.jobs import SPEAK_STAGE, Job, JobOptions, JobRunner, JobStore
+from mimem.web.keys import CLAUDE, KINDS, KeyRefusedError, tidy
 from mimem.web.settings import ACCEPTED_EXTENSIONS, WebSettings
 from mimem.web.voices import DEFAULT, list_voices
 
@@ -74,6 +77,11 @@ class _Cached(Generic[T]):
                 self._at = time.monotonic()
             return self._value
 
+    def clear(self) -> None:
+        """Ask again next time, because something it depends on has changed."""
+        with self._lock:
+            self._value = None
+
 
 def create_app(settings: WebSettings | None = None) -> FastAPI:
     """The app, bound to one data directory. Build a second one on the same directory and it
@@ -82,6 +90,8 @@ def create_app(settings: WebSettings | None = None) -> FastAPI:
     store = JobStore(settings.data_dir)
     claude = _Cached[Check](settings.claude_status)
     voices = _Cached(lambda: list_voices(settings))
+    #: What the last test of each key said. Only for the key it tested, so a change drops it.
+    tested: dict[str, Check] = {}
     runner = JobRunner(store, settings)
     templates = Jinja2Templates(directory=str(HERE / "templates"))
 
@@ -475,13 +485,17 @@ def create_app(settings: WebSettings | None = None) -> FastAPI:
         return RedirectResponse(f"/jobs/{job.id}", status_code=303)
 
     @app.get("/settings", response_class=HTMLResponse)
-    def settings_page(request: Request) -> HTMLResponse:
+    def settings_page(
+        request: Request, status_code: int = 200, refused: dict[str, str] | None = None
+    ) -> HTMLResponse:
         wanted = {("speech", "piper"), ("tools", "ffmpeg")}
         checks = [claude.get(), *(c for c in survey() if (c.group, c.name) in wanted)]
         voice = settings.piper_voice
         return page(
             request,
             "settings.html",
+            status_code=status_code,
+            **_keys(refused),
             checks=checks,
             data_dir=settings.data_dir.resolve(),
             piper_voice=voice,
@@ -490,7 +504,73 @@ def create_app(settings: WebSettings | None = None) -> FastAPI:
             elevenlabs_model=settings.elevenlabs_model,
         )
 
+    def _keys(refused: dict[str, str] | None = None) -> dict[str, Any]:
+        return {"keys": settings.keys.states(), "tested": tested, "refused": refused or {}}
+
+    def _key_changed(name: str) -> RedirectResponse:
+        tested.pop(name, None)
+        claude.clear()
+        voices.clear()
+        return RedirectResponse(f"/settings#key-{name}", status_code=303)
+
+    @app.post("/settings/keys/{name}", response_model=None)
+    def save_key(request: Request, name: str, value: Annotated[str, Form()] = "") -> Response:
+        _check_key_request(request, name)
+        try:
+            settings.keys.save(name, tidy(name, value))
+        except KeyRefusedError as exc:
+            return settings_page(request, 400, {name: str(exc)})
+        return _key_changed(name)
+
+    @app.post("/settings/keys/{name}/remove")
+    def remove_key(request: Request, name: str) -> RedirectResponse:
+        _check_key_request(request, name)
+        settings.keys.remove(name)
+        return _key_changed(name)
+
+    @app.post("/settings/keys/{name}/test", response_model=None)
+    def test_key(request: Request, name: str) -> Response:
+        _check_key_request(request, name)
+        key = settings.keys.get(name)
+        if key is None:
+            raise HTTPException(409, "there is no key to test")
+        if name == CLAUDE:
+            check = probe(settings.claude_status(), environ=settings.keys.environ())
+        else:
+            check = _test_elevenlabs(settings)
+        # A service's error can quote the request back, and this goes on a page.
+        check = replace(check, detail=check.detail.replace(key, "(the key)"))
+        if settings.keys.get(name) == key:  # it may have been replaced while this ran
+            tested[name] = check
+        if "hx-request" in request.headers:
+            return page(request, "_keys.html", **_keys())
+        return RedirectResponse(f"/settings#key-{name}", status_code=303)
+
     return app
+
+
+def _check_key_request(request: Request, name: str) -> None:
+    """Only this app's own pages may touch a key.
+
+    The app has no login, and a browser will post a form from any website to localhost. Without
+    this, a page open in another tab could put in its owner's ElevenLabs key, and every paper
+    read afterwards would be sent to that account. A browser always sends ``Origin`` with a post.
+    """
+    origin = request.headers.get("origin")
+    if origin is not None and urlsplit(origin).netloc != request.headers.get("host"):
+        raise HTTPException(403, "keys can only be changed from the app's own settings page")
+    if name not in {kind.name for kind in KINDS}:
+        raise HTTPException(404, "the app does not use a key by that name")
+
+
+def _test_elevenlabs(settings: WebSettings) -> Check:
+    try:
+        found = settings.elevenlabs_voices() or []
+    except EngineError as exc:
+        # Without the JSON the service sent after it, which says the same thing less clearly.
+        return Check("speech", "elevenlabs", State.FAILED, str(exc).split(": {")[0])
+    count = f"{len(found)} voice{'' if len(found) == 1 else 's'}"
+    return Check("speech", "elevenlabs", State.READY, f"it can list {count}")
 
 
 def _inline_audio(directory: Path) -> FileResponse:

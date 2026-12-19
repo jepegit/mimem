@@ -272,7 +272,7 @@ def test_live_probe_reports_login_failure(monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setattr("mimem.llm.claude_code.shutil.which", lambda name: "/bin/claude")
     monkeypatch.setattr(
         "mimem.llm.claude_code.ClaudeCodeClient.__init__",
-        lambda self, model=None: _init(self, model, fake),
+        lambda self, model=None, environ=None: _init(self, model, fake),
     )
     check = Check("text generation", "claude-code", State.CONFIGURED, "")
     out = probe(check)

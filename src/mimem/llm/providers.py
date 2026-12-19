@@ -7,6 +7,8 @@ what a provider name means.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+
 from mimem.llm.client import DEFAULT_MODEL, AnthropicClient, Client
 
 #: What ``--provider`` takes. Names, not implementations: ``openai`` and ``local`` are the same
@@ -20,7 +22,11 @@ class ProviderError(RuntimeError):
 
 
 def make_live_client(
-    provider: str, model: str | None = None, base_url: str | None = None
+    provider: str,
+    model: str | None = None,
+    base_url: str | None = None,
+    *,
+    environ: Mapping[str, str] | None = None,
 ) -> Client:
     """The transport that can cost money or plan usage, chosen explicitly.
 
@@ -28,6 +34,9 @@ def make_live_client(
     A missing ``claude`` binary is not raised here: it surfaces on the first call as
     :class:`~mimem.llm.claude_code.ClaudeNotInstalledError`, which stage 6 records as a
     degradation; use :func:`mimem.llm.claude_code.status` to check ahead of time.
+
+    ``environ`` is what ``claude`` runs with instead of this process's environment, for a token
+    the web app was given. The other providers read their own keys and ignore it.
     """
     if provider == "anthropic":
         return AnthropicClient(model=model or DEFAULT_MODEL)
@@ -35,7 +44,7 @@ def make_live_client(
     if provider == "claude-code":
         from mimem.llm.claude_code import ClaudeCodeClient
 
-        return ClaudeCodeClient(model=model)
+        return ClaudeCodeClient(model=model, environ=environ)
 
     from mimem.llm.openai import LOCAL_BASE_URLS, OpenAICompatibleClient
 

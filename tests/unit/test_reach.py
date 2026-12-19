@@ -138,7 +138,7 @@ def test_probe_reports_an_unreachable_provider_rather_than_raising(
     import mimem.llm.reach as reach
     from mimem.llm.client import LLMUnavailableError
 
-    def fail(name: str, model: str | None) -> str:
+    def fail(name: str, model: str | None, *_: object) -> str:
         raise LLMUnavailableError("nothing there")
 
     monkeypatch.setattr(reach, "_ping", fail)
@@ -152,7 +152,7 @@ def test_probe_survives_an_unexpected_error(
 ) -> None:
     import mimem.llm.reach as reach
 
-    def boom(name: str, model: str | None) -> str:
+    def boom(name: str, model: str | None, *_: object) -> str:
         raise ZeroDivisionError("something nobody predicted")
 
     monkeypatch.setattr(reach, "_ping", boom)
@@ -241,7 +241,7 @@ def test_an_unpaid_account_is_not_reported_as_a_broken_one(
     """
     import mimem.llm.reach as reach
 
-    def broke(name: str, model: str | None) -> str:
+    def broke(name: str, model: str | None, *_: object) -> str:
         raise RuntimeError(message)
 
     monkeypatch.setattr(reach, "_ping", broke)
@@ -257,7 +257,7 @@ def test_a_genuine_failure_is_still_a_failure(
 ) -> None:
     import mimem.llm.reach as reach
 
-    def broke(name: str, model: str | None) -> str:
+    def broke(name: str, model: str | None, *_: object) -> str:
         raise RuntimeError("connection reset by peer")
 
     monkeypatch.setattr(reach, "_ping", broke)

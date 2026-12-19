@@ -66,7 +66,7 @@ here, and question cards to study later.</p>
       <input type="radio" id="ai-off" name="ai" value="off" checked>
       <label for="ai-off">AI off — local only.</label>
     </div>
-    <p class="hint" id="ai-why">AI is unavailable: {{ claude.detail }}.{% if claude.fix %} To turn it on: <code>{{ claude.fix }}</code>{% endif %}</p>
+    <p class="hint" id="ai-why">AI is unavailable: {{ claude.detail }}.{% if claude.fix %} To turn it on: <code>{{ claude.fix }}</code>{% endif %} {% if claude.state.value == 'not logged in' %}Or add a Claude token in <a href="/settings#keys">Settings</a>.{% endif %}</p>
     {% endif %}
   </fieldset>
 
@@ -85,9 +85,9 @@ here, and question cards to study later.</p>
     {% if voices.elevenlabs == 'ready' %}
     <p class="hint">An ElevenLabs voice sends the script’s text to ElevenLabs and uses your credits there. An hour of audio is about 55,000 characters.</p>
     {% elif voices.elevenlabs == 'failed' %}
-    <p class="hint" id="elevenlabs-why">ElevenLabs voices are unavailable: {{ voices.elevenlabs_error }}</p>
+    <p class="hint" id="elevenlabs-why">ElevenLabs voices are unavailable: {{ voices.elevenlabs_error }} You can replace the key in <a href="/settings#keys">Settings</a>.</p>
     {% else %}
-    <p class="hint" id="elevenlabs-why">To choose from your ElevenLabs voices, set <code>ELEVENLABS_API_KEY</code> and restart the app.</p>
+    <p class="hint" id="elevenlabs-why">To choose from your ElevenLabs voices, add your key in <a href="/settings#keys">Settings</a>.</p>
     {% endif %}
     {% if engine == 'silent' %}<p class="hint">With silence, the player and chapters work, but there is no voice. <a href="/settings">How to add Piper</a>.</p>{% endif %}
   </fieldset>

@@ -9,11 +9,12 @@ from __future__ import annotations
 import os
 import shutil
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 
 from mimem.llm.reach import Check
-from mimem.speak import PIPER_VOICE_ENV, EngineError, Voice, create
+from mimem.speak import PIPER_VOICE_ENV, EngineError, EngineOptions, Voice, create
+from mimem.web.keys import ELEVENLABS, KEYS_FILE, KeyStore
 
 #: Where programmes, uploads and the review log live.
 DATA_ENV = "MIMEM_DATA"
@@ -22,8 +23,7 @@ DEFAULT_DATA = Path("mimem-data")
 #: Which speech engine makes the MP3: ``piper``, ``silent``, or any other ``mimem speak`` engine.
 ENGINE_ENV = "MIMEM_ENGINE"
 
-#: The ElevenLabs account to offer voices from, and the model that reads with them.
-ELEVENLABS_KEY_ENV = "ELEVENLABS_API_KEY"
+#: The model that reads with ElevenLabs voices.
 ELEVENLABS_MODEL_ENV = "MIMEM_ELEVENLABS_MODEL"
 
 #: Flash rather than the engine's own default: a programme is tens of thousands of characters,
@@ -52,20 +52,21 @@ def default_engine() -> str:
     return "piper" if shutil.which("piper") else "silent"
 
 
-def _claude_status() -> Check:
+def _claude_status(keys: KeyStore) -> Check:
     # Imported when asked, not at module scope: the status check runs a subprocess, and nothing
     # should happen at import time.
     from mimem.llm.claude_code import status
 
-    return status()
+    return status(environ=keys.environ())
 
 
-def _elevenlabs_voices() -> list[Voice] | None:
+def _elevenlabs_voices(keys: KeyStore) -> list[Voice] | None:
     """The voices on the account, or ``None`` without a key. Raises ``EngineError`` otherwise."""
-    if not os.environ.get(ELEVENLABS_KEY_ENV):
+    key = keys.get(ELEVENLABS)
+    if key is None:
         return None
     try:
-        return create("elevenlabs").voices()
+        return create("elevenlabs", EngineOptions(api_key=key)).voices()
     except (OSError, ValueError) as exc:
         # A read timeout or a proxy's HTML page instead of JSON: the upload page must still load.
         raise EngineError(f"could not list the ElevenLabs voices: {exc}") from exc
@@ -75,26 +76,33 @@ def _elevenlabs_voices() -> list[Voice] | None:
 class WebSettings:
     data_dir: Path
     engine: str
+    #: The keys from the settings page and the environment.
+    keys: KeyStore
+    #: Is Claude usable? Injected so tests never run the real ``claude`` binary.
+    claude_status: Callable[[], Check]
+    #: Injected for the same reason: tests never reach the network.
+    elevenlabs_voices: Callable[[], list[Voice] | None]
     piper_voice: str | None = None
     max_upload_bytes: int = MAX_UPLOAD_BYTES
     default_budget: int = DEFAULT_CALL_BUDGET
     #: Whether the job worker runs in a background thread. Tests turn it off and drive the
     #: queue themselves, so a build finishes before the assertion rather than racing it.
     background: bool = True
-    #: Is Claude usable? Injected so tests never run the real ``claude`` binary.
-    claude_status: Callable[[], Check] = field(default=_claude_status)
     elevenlabs_model: str = DEFAULT_ELEVENLABS_MODEL
-    #: Injected for the same reason: tests never reach the network.
-    elevenlabs_voices: Callable[[], list[Voice] | None] = field(default=_elevenlabs_voices)
 
     @classmethod
     def from_env(
         cls, environ: Mapping[str, str] | None = None, *, data_dir: Path | None = None
     ) -> WebSettings:
         env = os.environ if environ is None else environ
+        root = (data_dir or Path(env.get(DATA_ENV) or DEFAULT_DATA)).expanduser()
+        keys = KeyStore(root / KEYS_FILE, env)
         return cls(
-            data_dir=(data_dir or Path(env.get(DATA_ENV) or DEFAULT_DATA)).expanduser(),
+            data_dir=root,
             engine=env.get(ENGINE_ENV) or default_engine(),
+            keys=keys,
+            claude_status=lambda: _claude_status(keys),
+            elevenlabs_voices=lambda: _elevenlabs_voices(keys),
             piper_voice=env.get(PIPER_VOICE_ENV) or None,
             elevenlabs_model=env.get(ELEVENLABS_MODEL_ENV) or DEFAULT_ELEVENLABS_MODEL,
         )

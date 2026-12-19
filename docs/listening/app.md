@@ -38,10 +38,8 @@ instead. This is not an API key and is not billed per token; it counts against y
 
 1. On your own machine, with Claude Code installed and logged in, run `claude setup-token` and copy
    the token it prints.
-2. In the repository folder, copy `.env.example` to `.env` and paste the token after
-   `CLAUDE_CODE_OAUTH_TOKEN=`. `.env` is git-ignored, so it is never committed.
-3. `docker compose up` again. The upload page now offers "AI on", and **Settings** shows Claude as
-   configured.
+2. In the app, open **Settings**, paste it under **Claude token** and choose **Save**.
+3. Choose **Test** to check that it works. The upload page now offers "AI on".
 
 No token means the app runs in local mode: every page works, the programme is built without
 Claude's glosses and analogies, and the result page says which tasks were skipped.
@@ -56,11 +54,23 @@ The app reads with Piper unless you choose another voice, and Piper is free and 
 the voices on your [ElevenLabs](https://elevenlabs.io) account:
 
 1. Create an API key there with **Text to Speech** and **Voices (read)** allowed.
-2. Put it after `ELEVENLABS_API_KEY=` in the same `.env` file.
-3. Run `docker compose up -d`. The **Voice** list on the upload page now includes your voices.
+2. In the app, open **Settings**, paste it under **ElevenLabs API key** and choose **Save**.
+   The **Voice** list on the upload page now includes your voices.
 
 Choosing one sends the script's text to ElevenLabs and spends credits. An hour of audio is about
 55,000 characters. A build that fails its lint check is never sent.
+
+### Where keys are kept
+
+A key you save in **Settings** takes effect at once and stays after a restart or a rebuild. It is
+in `keys.json` in the data directory (the `mimem-data` volume in Docker), as plain text that only
+the app's own account can read on Linux and macOS. On Windows without Docker, the file has the
+folder's usual permissions. The page shows only a key's last four characters.
+
+You can also set `CLAUDE_CODE_OAUTH_TOKEN` and `ELEVENLABS_API_KEY` in a `.env` file: copy
+`.env.example` to `.env`, fill it in, and run `docker compose up -d`. If a key is in both places,
+the app uses the one from **Settings**. Commands you run yourself, such as `mimem build`, read only
+the environment and `.env`.
 
 ### Commands in the container
 
@@ -105,7 +115,7 @@ so they are still there after you stop and restart the app.
 | `--data` or `MIMEM_DATA` | Where programmes and review answers live | `./mimem-data` |
 | `MIMEM_ENGINE` | Speech engine: `piper`, or `silent` for correctly timed silence | `piper` if installed, else `silent` |
 | `MIMEM_PIPER_VOICE` | Path to a Piper voice (`.onnx`). Other voices in the same folder are offered on the upload page too. | none |
-| `ELEVENLABS_API_KEY` | Offers the voices on your ElevenLabs account | none |
+| `ELEVENLABS_API_KEY` | Offers the voices on your ElevenLabs account. You can save it in **Settings** instead. | none |
 | `MIMEM_ELEVENLABS_MODEL` | The ElevenLabs model that reads | `eleven_flash_v2_5` |
 
 For example, on macOS or Linux:

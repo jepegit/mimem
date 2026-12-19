@@ -38,6 +38,7 @@ from mimem.llm.providers import make_live_client
 from mimem.pipeline import BuildResult, build_all
 from mimem.recap import RECAP_DIR, BriefError, write_recap
 from mimem.speak import EngineOptions, SpeechChunk, create, speak_programme, speech_chunks
+from mimem.web.keys import ELEVENLABS
 from mimem.web.settings import WebSettings
 
 log = logging.getLogger("mimem.web")
@@ -439,7 +440,8 @@ class JobRunner:
     def _claude(self) -> Client:
         # Cached like the CLI's client, so rebuilding the same paper does not spend the plan's
         # usage on answers it already has.
-        return Cached(inner=make_live_client(PROVIDER), directory=self.store.root / "cache" / "llm")
+        client = make_live_client(PROVIDER, environ=self.settings.keys.environ())
+        return Cached(inner=client, directory=self.store.root / "cache" / "llm")
 
     def _build(self, job: Job) -> None:
         directory = self.store.directory(job.id)
@@ -518,7 +520,11 @@ class JobRunner:
         if engine == "piper":
             return EngineOptions(model=voice or self.settings.piper_voice)
         if engine == "elevenlabs":
-            return EngineOptions(voice=voice, model=self.settings.elevenlabs_model)
+            return EngineOptions(
+                voice=voice,
+                model=self.settings.elevenlabs_model,
+                api_key=self.settings.keys.get(ELEVENLABS),
+            )
         return EngineOptions(voice=voice)
 
     def _speak(self, job: Job, result: BuildResult, on_stage: Callable[[str, str], None]) -> None:

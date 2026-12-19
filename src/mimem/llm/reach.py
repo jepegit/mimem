@@ -23,7 +23,7 @@ import re
 import shutil
 import socket
 import sys
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 from urllib.parse import urlparse
@@ -267,11 +267,14 @@ def survey() -> list[Check]:
     return [*_text_checks(), *_speech_checks(), *_tool_checks()]
 
 
-def probe(check: Check, *, model: str | None = None) -> Check:
+def probe(
+    check: Check, *, model: str | None = None, environ: Mapping[str, str] | None = None
+) -> Check:
     """Actually use a provider, rather than believing its configuration.
 
     Only called with ``--live``, and only on providers a survey already called usable, because
-    this is the part that can cost a fraction of a cent.
+    this is the part that can cost a fraction of a cent. ``environ`` is what ``claude`` runs with,
+    when that is not this process's own environment.
     """
     if check.group != "text generation" or not check.ok:
         return check
@@ -281,7 +284,7 @@ def probe(check: Check, *, model: str | None = None) -> Check:
     from mimem.llm.client import LLMRefusedError, LLMUnavailableError
 
     try:
-        detail = _ping(check.name, model)
+        detail = _ping(check.name, model, environ)
     except (LLMUnavailableError, LLMRefusedError) as exc:
         from mimem.llm.claude_code import ClaudeCodeUnavailableError
 
@@ -327,7 +330,7 @@ def _from_failure(check: Check, error: BaseException, fallback: State) -> Check:
     return Check(check.group, check.name, fallback, message, check.fix)
 
 
-def _ping(name: str, model: str | None) -> str:
+def _ping(name: str, model: str | None, environ: Mapping[str, str] | None = None) -> str:
     """One tiny structured request, which is the only proof that a provider works."""
     from pydantic import BaseModel, Field
 
@@ -355,7 +358,7 @@ def _ping(name: str, model: str | None) -> str:
     if name == "claude-code":
         from mimem.llm.claude_code import ClaudeCodeClient
 
-        cc = ClaudeCodeClient(model=model)
+        cc = ClaudeCodeClient(model=model, environ=environ)
         response = cc.complete(request)
         return f"answered as {response.model} in {response.seconds:.1f}s (subscription)"
 

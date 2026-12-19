@@ -6,8 +6,9 @@ services:
     ports:
       - "127.0.0.1:8000:8000"   # this machine only: the app has no login of its own
     environment:
-      # Optional. A Claude subscription token from `claude setup-token` on the host, in a
-      # git-ignored .env file next to this one. Without it the app runs in local mode.
+      # Optional, and easier to add on the app's Settings page. A Claude subscription token from
+      # `claude setup-token` on the host, in a git-ignored .env file next to this one. Without
+      # either the app runs in local mode.
       # It is not an API key; never put ANTHROPIC_API_KEY here.
       CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}
       # Optional, from the same .env file. Adds your ElevenLabs voices to the upload page; they
@@ -15,7 +16,7 @@ services:
       ELEVENLABS_API_KEY: ${ELEVENLABS_API_KEY:-}
       MIMEM_ELEVENLABS_MODEL: ${MIMEM_ELEVENLABS_MODEL:-}
     volumes:
-      # Programmes, the review log and the model-answer cache. Survives `docker compose down`.
+      # Programmes, the review log, the model-answer cache and any keys saved in the app. Survives `docker compose down`.
       - mimem-data:/data
     restart: unless-stopped
 

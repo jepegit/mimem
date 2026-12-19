@@ -19,6 +19,7 @@ except (ImportError, RuntimeError):  # pragma: no cover - the test client needs 
     pytest.skip("the FastAPI test client is not installed", allow_module_level=True)
 
 from mimem.web import WebSettings, create_app
+from mimem.web.keys import KEYS_FILE, KeyStore
 
 PAPER = Path(__file__).resolve().parents[1] / "fixtures" / "docs" / "synthetic-paper.pdf"
 
@@ -38,6 +39,8 @@ def settings(data_dir: Path, **overrides: Any) -> WebSettings:
         "data_dir": data_dir,
         "engine": "silent",
         "background": False,
+        # No environment, so a key on the machine running the suite is never read or used.
+        "keys": KeyStore(data_dir / KEYS_FILE, {}),
         "claude_status": lambda: UNAVAILABLE,
         "elevenlabs_voices": lambda: None,
     }

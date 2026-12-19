@@ -217,7 +217,7 @@ def test_ai_on_uses_claude_code_and_lists_degraded_tasks(
 
     asked: list[str] = []
 
-    def fake_client(provider: str, *args: object) -> _UsageLimited:
+    def fake_client(provider: str, **_: object) -> _UsageLimited:
         asked.append(provider)
         return _UsageLimited()
 

@@ -30,21 +30,23 @@ def test_no_key_and_a_refused_key_look_different(tmp_path: Path) -> None:
     def refused() -> list[Voice]:
         raise EngineError("elevenlabs rejected the key (401)")
 
-    assert "set <code>ELEVENLABS_API_KEY</code>" in client(tmp_path).get("/").text
+    assert "To choose from your ElevenLabs voices, add your key" in client(tmp_path).get("/").text
     broken = client(tmp_path, elevenlabs_voices=refused)
     assert "rejected the key (401)" in broken.get("/").text
     assert "rejected the key (401)" in broken.get("/settings").text
 
 
-def test_a_listing_that_times_out_is_reported_not_raised(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_listing_that_times_out_is_reported_not_raised(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     class Slow:
         def voices(self) -> list[Voice]:
             raise TimeoutError("timed out")
 
-    monkeypatch.setenv("ELEVENLABS_API_KEY", "test-key")
-    monkeypatch.setattr(web_settings, "create", lambda name: Slow())
+    monkeypatch.setattr(web_settings, "create", lambda *_: Slow())
+    made = WebSettings.from_env({"ELEVENLABS_API_KEY": "test-key"}, data_dir=tmp_path)
     with pytest.raises(EngineError, match="timed out"):
-        web_settings._elevenlabs_voices()
+        made.elevenlabs_voices()
 
 
 def test_piper_voices_beside_the_configured_one_are_offered(tmp_path: Path) -> None:

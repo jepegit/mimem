@@ -1,0 +1,30 @@
+<section id="keys" aria-labelledby="keys-h" aria-live="polite">
+<h2 id="keys-h">Keys</h2>
+<p>Both are optional. A key takes effect as soon as you save it. It is kept on this machine, with your programmes, and is never shown here again.</p>
+{% for k in keys %}
+{% set name = k.kind.name %}
+<form class="key" id="key-{{ name }}" action="/settings/keys/{{ name }}" method="post">
+  <h3>{{ k.kind.label }}</h3>
+  <p>{{ k.kind.does }}</p>
+  <p class="key-state">{% if k.source == 'none' %}Not set.{% else %}<strong>{{ "Saved here" if k.source == 'saved' else "Set outside the app" }}</strong>{% if k.ending %}, ending in <code>{{ k.ending }}</code>{% endif %}.
+    {% if tested.get(name) %}{% set t = tested[name] %}<span class="key-test {{ 'ok' if t.ok else 'not-ok' }}">{{ "Works" if t.ok else "Does not work" }}: {{ t.detail }}</span>{% else %}Not tested yet.{% endif %}{% endif %}</p>
+  {% if refused.get(name) %}<div class="banner error" role="alert" id="refused-{{ name }}">{{ refused[name] }}</div>{% endif %}
+  <label for="value-{{ name }}">{{ "Paste a new one to replace it" if k.source != 'none' else "Paste it here" }}</label>
+  <input type="password" id="value-{{ name }}" name="value" autocomplete="off" spellcheck="false" required>
+  {% if name == 'CLAUDE_CODE_OAUTH_TOKEN' %}
+  <p class="hint">On a computer where Claude Code is installed and logged in, run <code>claude setup-token</code> and copy the token it prints.</p>
+  {% else %}
+  <p class="hint">Create one in your ElevenLabs account, with <strong>Text to Speech</strong> and <strong>Voices (read)</strong> allowed. Credits are used only when you choose an ElevenLabs voice.</p>
+  {% endif %}
+  <p class="key-buttons">
+    <button type="submit">Save</button>
+    {% if k.source != 'none' %}<button type="submit" formnovalidate formaction="/settings/keys/{{ name }}/test" hx-post="/settings/keys/{{ name }}/test" hx-params="none" hx-target="#keys" hx-swap="outerHTML" hx-disabled-elt="this">Test</button>{% endif %}
+    {% if k.source == 'saved' %}<button type="submit" formnovalidate formaction="/settings/keys/{{ name }}/remove">Remove</button>{% endif %}
+    <span class="htmx-indicator">Testing…</span>
+  </p>
+  {% if k.source == 'saved' and k.in_environment %}<p class="hint">One is also set outside the app. This one is used instead, until you remove it.</p>{% endif %}
+  {% if k.source == 'environment' %}<p class="hint">It comes from a <code>.env</code> file or the environment. Saving one here is used instead.</p>{% endif %}
+  {% if k.source != 'none' %}<p class="hint">{% if name == 'CLAUDE_CODE_OAUTH_TOKEN' %}Testing asks Claude one tiny question, which counts against your plan.{% else %}Testing lists your voices, which is free. It does not check that the key may make speech.{% endif %}</p>{% endif %}
+</form>
+{% endfor %}
+</section>

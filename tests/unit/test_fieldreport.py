@@ -182,10 +182,12 @@ def test_unit_readings_outside_the_core_are_shown_for_confirmation() -> None:
     assert "Gb → “gigabar”" in found.explanation and "kb → “kilobar”" in found.explanation
 
 
-def test_a_bare_symbol_claimed_as_a_unit_is_shown() -> None:
+def test_a_symbol_with_a_subscript_is_a_name_and_not_a_unit() -> None:
     """The Hubble constant, H₀, folds to H0 and was spoken "henries to the power zero"."""
-    found = find_unit_readings([Passage("the expansion rate H₀ = 70")])
-    assert found is not None and "henries" in found.examples[0].detail
+    passages = [Passage("the expansion rate H₀ = 70")]
+    assert find_unit_readings(passages) is None
+    found = find_designations(passages)
+    assert found is not None and found.examples[0].detail == "H0 → “H zero”"
 
 
 def test_core_units_need_no_confirmation() -> None:

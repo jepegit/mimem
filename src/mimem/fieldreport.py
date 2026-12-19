@@ -584,8 +584,9 @@ def find_unit_readings(passages: Iterable[Passage]) -> Finding | None:
                 continue
             hits.append((p, f"{unit} → “{reading}”"))
         # A bare letters-and-digits token the number verbalizer claims as a unit, with no
-        # number in front: the Hubble constant "H₀" folds to "H0" and is spoken "henries to
-        # the power zero". Read on the normalized text, as the verbalizer reads it.
+        # number in front: the Hubble constant "H₀" folds to "H0" and was spoken "henries to
+        # the power zero" until units.py learned that a 0 or 1 is never an exponent. Read on the
+        # normalized text, as the verbalizer reads it.
         folded = normalize(p.text)
         for m in _DESIGNATION.finditer(folded):
             token = m.group(0)

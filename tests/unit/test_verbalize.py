@@ -270,6 +270,32 @@ def test_a_large_trailing_number_is_a_product_name_not_an_exponent() -> None:
     assert verbalize_numbers("is V10 kWh cheaper") == "is V one zero kWh cheaper"
 
 
+@pytest.mark.parametrize("symbol", ["W1", "K1", "A1", "V1", "L1", "W0"])
+def test_a_name_ending_in_one_is_not_a_unit(symbol: str) -> None:
+    """A weight matrix W1 was spoken as "watts", its 1 taken for an exponent nobody writes."""
+    assert spoken_unit(symbol) is None
+
+
+def test_names_that_look_like_units_are_read_as_names() -> None:
+    assert verbalize_numbers("layers W1 and W2") == "layers W one and W two"
+
+
+def test_a_comma_separates_a_number_from_the_next_name() -> None:
+    """The number used to swallow the comma after it, and so claim the next word as its unit:
+    "of size 10, W2 is" became "of size ten watts two is"."""
+    assert verbalize_numbers("of size 10, W2 is") == "of size ten, W two is"
+    assert verbalize_numbers("from 5 to 10, V is") == "from five to ten, V is"
+    assert verbalize_numbers("1,234 W") == "one thousand two hundred and thirty four watts"
+
+
+def test_an_uncertainty_does_not_cut_a_value_off_from_its_unit(profile: Profile) -> None:
+    """Crystallographers write the uncertainty of the last digit in brackets: "228.561(7) Å3"."""
+    spoken = verbalize_text("the cell volume is 228.561(7) Å3 here", profile)
+    assert spoken.endswith("seven cubic angstroms here")
+    # Only a unit is held on to; any other word after the brackets keeps its pause.
+    assert verbalize_parentheticals("was 3.25(4) and fell") == "was 3.25, 4, and fell"
+
+
 def test_a_unit_with_no_number_in_front_is_still_spoken() -> None:
     """A table fragment: no number is coming, so the unit has to be spoken where it stands."""
     assert verbalize_numbers("calculated, mAh cm2 Diameter") == (

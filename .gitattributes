@@ -9,3 +9,7 @@
 
 # Everything else is text; normalise in the repo, check out native.
 * text=auto
+
+# Shell scripts run inside the Linux image. Checked out as CRLF on Windows, the shebang named
+# an interpreter ending in a carriage return and `docker compose up` failed with "not found".
+*.sh text eol=lf

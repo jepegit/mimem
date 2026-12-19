@@ -59,10 +59,6 @@ PARTS = (
 #: explaining a term and wrong here: it would cut off a long paper's conclusions.
 MAX_CHARS = 400_000
 
-#: Words asked for, as a share of what the minutes hold at the profile's pace. The rest goes on
-#: pauses and on numbers, which are several words each once spoken.
-WORD_SHARE = 0.85
-
 #: A number spelled out cannot be looked up, so "fourteen" would pass where "14" is checked.
 #: Small ones are left alone: "two inputs" is ordinary English far more often than a result.
 _SPELLED = re.compile(
@@ -134,7 +130,7 @@ def write_brief(
 def brief_request(doc: Document, profile: Profile, listener: Listener | None) -> Request:
     """The one call a brief makes, or two if a point has to be sent back."""
     text, _ = _numbered(doc)
-    words = round((profile.brief_minutes or 0.0) * profile.wpm * WORD_SHARE)
+    words = round((profile.brief_minutes or 0.0) * profile.wpm)
     return tasks.brief(text, words, listener)
 
 

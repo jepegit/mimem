@@ -224,6 +224,8 @@ def test_short_asides_become_appositives_and_long_ones_go() -> None:
         ("A → B", "leads to"),
         ("e.g. this", "for example"),
         ("a ± b", "plus or minus"),
+        ("W ∈ R", "W in R"),
+        ("cycles⋅d", "cycles times d"),  # U+22C5, not the U+00B7 middle dot
     ],
 )
 def test_symbols_become_words(text: str, expected_fragment: str) -> None:

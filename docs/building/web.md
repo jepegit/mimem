@@ -43,9 +43,10 @@ the same input and options (definition-of-done check 4), and a test asserts it.
 ```
 src/mimem/web/
   __init__.py     create_app, WebSettings
-  settings.py     WebSettings: data dir, engine, Piper voice, upload cap, Claude status probe
+  settings.py     WebSettings: data dir, engine, voices, upload cap, Claude and ElevenLabs probes
   app.py          create_app(settings) -> FastAPI: every route
   jobs.py         Job (job.json), JobStore (the programmes directory), JobRunner (the worker)
+  voices.py       the voices the upload form offers, and looking up the one it sends back
   results.py      reading a finished build back: downloads whitelist, zip, chapters, script lines
   templates/      Jinja: base.html, one file per page, _partials for HTMX fragments
   static/         style.css, htmx.min.js (vendored; see NOTICE.md)

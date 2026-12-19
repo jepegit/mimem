@@ -5,7 +5,8 @@
 <p class="meta">From <code>{{ job.source }}</code> · profile {{ job.options.profile }}
   {% if job.minutes is not none %}· about {{ job.minutes }} min{% endif %}
   · built {{ job.finished or job.created }}
-  · AI: {{ job.provider or "off (local mode)" }}</p>
+  · AI: {{ job.provider or "off (local mode)" }}
+  {% if job.options.voice_name and job.engine %}· voice: {{ job.options.voice_name }}, {{ job.engine }}{% endif %}</p>
 
 {% if job.status == 'failed' %}
 <div class="banner error" role="alert" id="failed"><strong>This build failed.</strong> {{ job.error }}</div>

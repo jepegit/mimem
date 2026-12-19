@@ -50,6 +50,18 @@ Claude's glosses and analogies, and the result page says which tasks were skippe
 `setup-token` tokens. The fallback is the `uv` route below, which uses your normal Claude login
 on the host. The error message in the app tells the two cases apart.
 
+### Using ElevenLabs voices
+
+The app reads with Piper unless you choose another voice, and Piper is free and offline. To use
+the voices on your [ElevenLabs](https://elevenlabs.io) account:
+
+1. Create an API key there with **Text to Speech** and **Voices (read)** allowed.
+2. Put it after `ELEVENLABS_API_KEY=` in the same `.env` file.
+3. Run `docker compose up -d`. The **Voice** list on the upload page now includes your voices.
+
+Choosing one sends the script's text to ElevenLabs and spends credits. An hour of audio is about
+55,000 characters. A build that fails its lint check is never sent.
+
 ### Commands in the container
 
 Every `mimem` command also runs in the container, for example:
@@ -92,7 +104,9 @@ so they are still there after you stop and restart the app.
 | `--host` | Address to listen on. Keep `127.0.0.1` unless you know why: the app has no login, and anyone who can reach it can use your Claude plan. | `127.0.0.1` |
 | `--data` or `MIMEM_DATA` | Where programmes and review answers live | `./mimem-data` |
 | `MIMEM_ENGINE` | Speech engine: `piper`, or `silent` for correctly timed silence | `piper` if installed, else `silent` |
-| `MIMEM_PIPER_VOICE` | Path to a Piper voice (`.onnx`) | none |
+| `MIMEM_PIPER_VOICE` | Path to a Piper voice (`.onnx`). Other voices in the same folder are offered on the upload page too. | none |
+| `ELEVENLABS_API_KEY` | Offers the voices on your ElevenLabs account | none |
+| `MIMEM_ELEVENLABS_MODEL` | The ElevenLabs model that reads | `eleven_flash_v2_5` |
 
 For example, on macOS or Linux:
 
@@ -117,8 +131,8 @@ so a key cannot be billed by accident.
 refused with the reason. Pick a profile (`skim`, `study` or `drill` — [what they
 change](tuning.md)), say how familiar the field is and which terms you already know, and choose
 AI on or off. "AI on" is greyed out, with the reason and the fix, when Claude is not available.
-With AI on, "Most Claude calls" caps how much of your plan one build may use. The page also shows
-which speech engine will make the audio.
+With AI on, "Most Claude calls" caps how much of your plan one build may use. **Voice** chooses
+who reads the programme: Piper, or a voice from your ElevenLabs account.
 
 **Job** (`/jobs/…`). Builds run one at a time. The page lists the nine stages — ingest, clean,
 triage, concepts, verbalize, elaborate, plan, render, lint — and ticks each one as it finishes,
@@ -182,6 +196,10 @@ shows whether Piper and the voice file were found.
 **"piper failed" on the result page.** Usually the voice file is missing or wrong. Check
 `MIMEM_PIPER_VOICE` on the Settings page. The scripts and downloads are fine either way; only the
 audio is missing.
+
+**My ElevenLabs voices are not in the list.** The reason is printed under the list. The usual
+ones are that no key is set, or that the key lacks the **Voices (read)** permission. Restart the
+app after changing `.env`.
 
 **There is a WAV but no MP3.** ffmpeg is not installed. The player uses the WAV instead. Install
 ffmpeg for files a quarter of the size.

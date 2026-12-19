@@ -27,14 +27,16 @@ CLI's own default is used unless the user passed ``--model`` explicitly (aliases
 elaboration layer stamps it with ``DEFAULT_MODEL`` when nothing was chosen, which is
 indistinguishable from a choice.
 
-Limitations, recorded rather than hidden: the CLI cannot take an image on stdin, so a figure
-request raises :class:`~mimem.llm.client.LLMUnavailableError` and the figure task degrades to its
-caption; and the budget for this provider counts calls, not dollars (see
-:class:`~mimem.llm.cost.Ledger`).
+Pictures: a plain prompt on stdin cannot carry one, so a request with images is sent as a
+``stream-json`` user message instead, with the PNG beside the text. Everything else about the
+call is the same, including the tools being off.
+
+The budget for this provider counts calls, not dollars (see :class:`~mimem.llm.cost.Ledger`).
 """
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 import re
@@ -172,10 +174,11 @@ def _envelope(stdout: str) -> _Envelope | None:
     ``--output-format json`` prints one object, but a CLI that predates it, or one that failed
     before starting, prints prose; that is for the error classifier, not for a JSON error.
     """
+    raw: Any
     try:
         raw = json.loads(stdout)
     except ValueError:
-        return None
+        raw = _events(stdout)
     if isinstance(raw, list):  # some versions print the event list; the result is the last one
         raw = next(
             (e for e in reversed(raw) if isinstance(e, dict) and e.get("type") == "result"), None
@@ -195,6 +198,17 @@ def _envelope(stdout: str) -> _Envelope | None:
         output_tokens=int(usage.get("output_tokens") or 0),
         cached_tokens=int(usage.get("cache_read_input_tokens") or 0),
     )
+
+
+def _events(stdout: str) -> list[Any]:
+    """The objects ``--output-format stream-json`` prints, one to a line."""
+    found: list[Any] = []
+    for line in stdout.splitlines():
+        try:
+            found.append(json.loads(line))
+        except ValueError:
+            continue
+    return found
 
 
 _INVALID_TOKEN = re.compile(r"invalid bearer token", re.IGNORECASE)
@@ -275,6 +289,25 @@ def build_prompt(request: Request, *, with_schema: bool, error: str = "") -> str
     return "\n\n".join(parts) + "\n"
 
 
+def _stdin(request: Request, prompt: str) -> str:
+    """What the CLI reads: the prompt itself, or one ``stream-json`` message carrying pictures."""
+    if not request.images:
+        return prompt
+    content: list[dict[str, Any]] = [{"type": "text", "text": prompt}]
+    content += [
+        {
+            "type": "image",
+            "source": {
+                "type": "base64",
+                "media_type": "image/png",
+                "data": base64.b64encode(image).decode("ascii"),
+            },
+        }
+        for image in request.images
+    ]
+    return json.dumps({"type": "user", "message": {"role": "user", "content": content}}) + "\n"
+
+
 # -- the client --------------------------------------------------------------------------------
 
 
@@ -313,7 +346,10 @@ class ClaudeCodeClient(BaseClient):
         return found
 
     def _argv(self, binary: str, request: Request, *, structured: bool) -> list[str]:
-        argv = [binary, "-p", "--output-format", "json", "--tools", "", "--no-session-persistence"]
+        # stream-json in requires stream-json out, and that requires --verbose.
+        streams = ["--input-format", "stream-json", "--output-format", "stream-json", "--verbose"]
+        formats = streams if request.images else ["--output-format", "json"]
+        argv = [binary, "-p", *formats, "--tools", "", "--no-session-persistence"]
         if structured:
             argv += ["--json-schema", json.dumps(request.schema.model_json_schema())]
         if self.model:
@@ -333,15 +369,6 @@ class ClaudeCodeClient(BaseClient):
     # -- the ladder -------------------------------------------------------------------------
 
     def complete(self, request: Request) -> Response:
-        if request.images:
-            # The CLI reads a prompt from stdin and has no way to attach a picture to it.
-            # Refusing is the honest option: describing a figure from its caption alone is what
-            # the confidence field exists to forbid. The figure task degrades to the caption
-            # and the manifest says why. Documented in docs/ai/claude-code.md.
-            raise LLMUnavailableError(
-                "claude-code cannot send images (the CLI takes text on stdin only); "
-                "the figure is described from its caption alone"
-            )
         if self._fatal is not None:
             raise self._fatal
 
@@ -355,7 +382,7 @@ class ClaudeCodeClient(BaseClient):
         try:
             done = self._call(
                 self._argv(binary, request, structured=True),
-                build_prompt(request, with_schema=False),
+                _stdin(request, build_prompt(request, with_schema=False)),
             )
             outcome = self._read(request, done, structured=True)
         except ClaudeCodeUnavailableError as exc:
@@ -375,7 +402,7 @@ class ClaudeCodeClient(BaseClient):
             try:
                 done = self._call(
                     self._argv(binary, request, structured=False),
-                    build_prompt(request, with_schema=True, error=last),
+                    _stdin(request, build_prompt(request, with_schema=True, error=last)),
                 )
                 outcome = self._read(request, done, structured=False)
             except ClaudeCodeUnavailableError as exc:
@@ -407,7 +434,10 @@ class ClaudeCodeClient(BaseClient):
         not logged in, out of quota, or timed out.
         """
         env = _envelope(done.stdout)
-        text = "\n".join(part for part in (env.result if env else done.stdout, done.stderr) if part)
+        # A stream that died without a result is events, not a message: one of them is called
+        # ``rate_limit_event`` on every call, and must not be read as the plan's limit.
+        said = env.result if env else ("" if request.images else done.stdout)
+        text = "\n".join(part for part in (said, done.stderr) if part)
         failed = done.returncode != 0 or (env is not None and env.is_error)
 
         if failed:

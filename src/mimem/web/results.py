@@ -159,6 +159,8 @@ class Figure:
     #: Whether the narration mentions it there. ``False`` means ``start`` is only the passage
     #: nearest the figure in the paper, and the page says so rather than implying a mention.
     mentioned: bool
+    #: What Claude said about it, word for word as it is read aloud.
+    described: str | None = None
 
 
 def figure_files(directory: Path) -> list[str]:
@@ -173,6 +175,7 @@ def figures(directory: Path, script: Script | None, doc: Document | None) -> lis
     order = {block.id: n for n, block in enumerate(doc.blocks)} if doc else {}
     captions = {block.id: block.text for block in doc.blocks} if doc else {}
     beats = _timed_beats(script, directory) if script else []
+    described = _descriptions(script) if script else {}
 
     # Keyed by file: before crops had unique names, two captions could claim one, and the last
     # one written is the one in the picture.
@@ -195,8 +198,19 @@ def figures(directory: Path, script: Script | None, doc: Document | None) -> lis
             height=entry.get("height"),
             start=start,
             mentioned=mentioned,
+            described=described.get(block_id),
         )
     return list(found.values())
+
+
+def _descriptions(script: Script) -> dict[str, str]:
+    """Caption block to the spoken description, for the figures a model described."""
+    return {
+        span.block_id: beat.text
+        for beat in script.beats()
+        if beat.type is BeatType.FIGURE and beat.provenance is not None
+        for span in beat.spans
+    }
 
 
 def _timed_beats(script: Script, directory: Path) -> list[tuple[float, set[str], bool]]:

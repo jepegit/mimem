@@ -6,6 +6,7 @@ import io
 import json
 import zipfile
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -13,8 +14,11 @@ pytest.importorskip("fastapi")
 
 from web_support import build, client
 
-from mimem.ir import Beat, BeatType, Document, Script, Section, Segment, Span
-from mimem.web import results
+from mimem.config import Profile
+from mimem.ir import Beat, BeatType, Document, Provenance, Script, Section, Segment, Span
+from mimem.llm.reach import Check, State
+from mimem.pipeline import build_all
+from mimem.web import jobs, results
 
 PNG = b"\x89PNG\r\n\x1a\n not a real picture"
 
@@ -141,3 +145,46 @@ def test_when_a_figure_is_shown(
 def test_two_captions_for_one_old_file_show_the_one_in_the_picture(tmp_path: Path) -> None:
     _write(tmp_path, [_entry("1", "first"), {**_entry("1", "second"), "subject": "the last one"}])
     assert [f.alt for f in results.figures(tmp_path, None, None)] == ["the last one"]
+
+
+# -- Claude's descriptions, which are experimental ------------------------------------------------
+
+
+@pytest.mark.parametrize(("form", "mode"), [({}, "off"), ({"describe_figures": "on"}, "prefer")])
+def test_figures_are_described_only_when_asked(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, form: dict[str, str], mode: str
+) -> None:
+    used: list[Profile] = []
+
+    def recording(source: Path, out: Path, profile: Profile, *args: Any, **kwargs: Any) -> Any:
+        used.append(profile)
+        return build_all(source, out, profile, *args, **kwargs)
+
+    monkeypatch.setattr(jobs, "build_all", recording)
+    build(client(tmp_path), **form)
+    assert used[0].elaboration.mode_for("figure") == mode
+    assert used[0].elaboration.keep_described_figures == (mode == "prefer")
+
+
+def test_the_setting_is_offered_unticked_and_only_with_claude(tmp_path: Path) -> None:
+    ready = Check("text generation", "claude-code", State.CONFIGURED, "logged in")
+    page = client(tmp_path, claude_status=lambda: ready).get("/").text
+    box = page.split('id="describe_figures"', 1)[1].split(">", 1)[0]
+    assert "experimental" in page and "checked" not in box
+    assert 'id="describe_figures"' not in client(tmp_path).get("/").text
+
+
+def test_a_description_is_shown_beside_its_picture(
+    programme: tuple[Path, str, Document], tmp_path: Path
+) -> None:
+    _, _, doc = programme
+    block = doc.blocks[4].id
+    here = tmp_path / "described"
+    here.mkdir()
+    _write(here, [_entry("1", block)])
+    script = _timed(here, doc, [(BeatType.FIGURE, block)])
+    assert results.figures(here, script, doc)[0].described is None  # only announced
+    beat = script.sections[0].segments[0].beats[0]
+    beat.provenance = Provenance(generator="figure", verified=True)
+    beat.text = "Here's what the figure shows."
+    assert results.figures(here, script, doc)[0].described == "Here's what the figure shows."

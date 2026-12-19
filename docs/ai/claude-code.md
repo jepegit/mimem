@@ -37,8 +37,10 @@ It works anywhere `--provider` does: `build`, `elaborate`, `compare` and `record
 - **The CLI only answers.** Tools are switched off (`--tools ""`) and no session is saved.
 - **The model** is the CLI's own default. Pass `--model sonnet` (or `opus`, or a full name) to
   choose one.
-- **Figures are not described.** The CLI cannot take an image, so the figure task degrades to the
-  caption alone, and the manifest says why. Everything else works.
+- **Figures are sent as pictures**, through the CLI's `stream-json` input, one call each. A
+  description that quotes a number the paper never wrote, or that Claude is unsure of, is not
+  used; the caption is announced instead and the manifest says why. To switch figures off, set
+  `figure: "off"` under `elaboration: modes:` in a profile. In the app they are off unless you ask.
 - **Structured output** uses `--json-schema`. If the CLI rejects it or the answer does not
   validate, mimem asks again with the schema in the prompt, once more on a second failure, and
   then that task takes its normal degradation path.

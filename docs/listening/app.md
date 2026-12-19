@@ -131,7 +131,10 @@ so a key cannot be billed by accident.
 refused with the reason. Pick a profile (`skim`, `study` or `drill` — [what they
 change](tuning.md)), say how familiar the field is and which terms you already know, and choose
 AI on or off. "AI on" is greyed out, with the reason and the fix, when Claude is not available.
-With AI on, "Most Claude calls" caps how much of your plan one build may use. **Voice** chooses
+With AI on, "Most Claude calls" caps how much of your plan one build may use. **Describe
+the figures aloud** is experimental and off by default: Claude looks at each figure in a PDF and
+says what it shows. It can misread a plot, so the result page puts its words beside the picture for
+you to check, and no question card is ever taken from them. **Voice** chooses
 who reads the programme: Piper, or a voice from your ElevenLabs account.
 
 **Job** (`/jobs/…`). Builds run one at a time. The page lists the nine stages — ingest, clean,

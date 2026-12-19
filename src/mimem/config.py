@@ -134,6 +134,11 @@ class ElaborationBudget(BaseModel):
         )
     )
 
+    #: Keep described figures when the plan is over its time budget. Rule DUR-02 lets *optional*
+    #: descriptions be cut, and a skim cuts every one; they are not optional to a listener who
+    #: switched them on, and by then the calls have been spent.
+    keep_described_figures: bool = False
+
     def mode_for(self, task: str) -> str:
         return self.modes.get(task, "prefer")
 

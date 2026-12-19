@@ -6,6 +6,7 @@ Python script and is skipped on Windows, where a script cannot be put on PATH as
 
 from __future__ import annotations
 
+import base64
 import json
 import stat
 import subprocess
@@ -147,11 +148,27 @@ def test_api_keys_are_removed_from_the_subprocess_env() -> None:
     assert "ANTHROPIC_API_KEY" not in clean_env()  # also against the real environment
 
 
-def test_images_are_refused_so_the_figure_degrades() -> None:
-    fake = Fake()
-    with pytest.raises(LLMUnavailableError, match="images"):
-        _client(fake).complete(_request(images=(b"png",)))
-    assert fake.calls == []
+#: What every streamed call prints before its result, whatever the result is.
+_EVENTS = '{"type": "system"}\n{"type": "rate_limit_event"}\n'
+
+
+def test_a_picture_is_sent_as_a_stream_message_with_tools_still_off() -> None:
+    fake = Fake(Completed(0, _EVENTS + _envelope(structured_output={"answer": "a plot"})))
+    response = _client(fake).complete(_request(images=(b"png",)))
+    assert isinstance(response.data, Out) and response.data.answer == "a plot"
+    argv, stdin, _ = fake.calls[0]
+    assert argv[argv.index("--input-format") + 1] == "stream-json"
+    assert argv[argv.index("--tools") + 1] == ""
+    text, image = json.loads(stdin)["message"]["content"]
+    assert "do it" in text["text"]
+    assert base64.b64decode(image["source"]["data"]) == b"png"
+
+
+def test_a_stream_that_dies_is_not_mistaken_for_the_usage_limit() -> None:
+    """Every stream holds a ``rate_limit_event``; reading it as the limit ended all later calls."""
+    died = Completed(1, _EVENTS)
+    with pytest.raises(LLMRefusedError):
+        _client(Fake(died, died, died)).complete(_request(images=(b"png",)))
 
 
 def test_missing_binary(monkeypatch: pytest.MonkeyPatch) -> None:

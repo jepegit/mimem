@@ -1,0 +1,25 @@
+<section id="recap" aria-labelledby="recap-h" aria-live="polite"
+  {% if job.recap and job.recap.working %}hx-get="/programmes/{{ job.id }}/recap" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}>
+  <h2 id="recap-h">Recap</h2>
+  {% if job.recap and job.recap.working %}
+  <p id="recap-status"><strong>{{ "Waiting for another build to finish." if job.recap.status == "queued" else "Making the recap" }}</strong>{% if job.recap.doing %}: {{ job.recap.doing }}.{% endif %}</p>
+  {% elif job.recap and job.recap.status == "done" %}
+  <p class="hint">For when you’ve heard the paper: a few questions, then what else to keep. Claude wrote it, and its numbers were checked against the paper.</p>
+  {% if recap_playable %}
+  <audio id="recap-player" controls preload="metadata" src="/programmes/{{ job.id }}/recap/play"></audio>
+  <p><a href="/programmes/{{ job.id }}/recap/play" download="{{ job.id }}-recap{{ recap_playable[-4:] }}">Download the recap</a></p>
+  {% else %}
+  <p>No audio for the recap. {{ job.recap.audio_error or "" }}</p>
+  {% endif %}
+  <details><summary>Read it</summary>{% for line in recap_lines %}<p>{{ line }}</p>{% endfor %}</details>
+  {% else %}
+  {% if job.recap %}<div class="banner error" role="alert"><strong>The recap failed.</strong> {{ job.recap.error }}</div>{% endif %}
+  <p>Two to three minutes for when you’ve heard the paper: a few questions, then what else to keep.</p>
+  {% if claude.ok %}
+  <form action="/programmes/{{ job.id }}/recap" method="post"><button type="submit">{{ "Try again" if job.recap else "Make a recap" }}</button></form>
+  <p class="hint">Uses one or two Claude calls, and the same voice as the programme{% if job.engine == "elevenlabs" %}, so a few thousand ElevenLabs characters{% endif %}.</p>
+  {% else %}
+  <p class="hint">Claude writes the recap, and it is unavailable: {{ claude.detail }}.</p>
+  {% endif %}
+  {% endif %}
+</section>

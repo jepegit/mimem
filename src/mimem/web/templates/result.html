@@ -57,6 +57,8 @@
   {% if job.engine == 'silent' %}<p class="hint">Made with the <code>silent</code> engine: correct length and chapters, no voice. <a href="/settings">Add Piper</a> for speech.</p>{% endif %}
 </section>
 
+{% if job.status == 'done' %}{% include "_recap.html" %}{% endif %}
+
 {% if figures %}
 <section aria-labelledby="figures-h">
   <h2 id="figures-h">Figures</h2>

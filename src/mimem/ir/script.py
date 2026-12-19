@@ -284,7 +284,8 @@ class Script(Base):
     source: SourceMeta
     profile: str = "study"
     listener: str | None = None
-    #: A brief (:mod:`mimem.brief`): written by a model, with no questions and no spacing.
+    #: A brief or a recap (:mod:`mimem.brief`, :mod:`mimem.recap`): written by a model, with no
+    #: spacing schedule.
     brief: bool = False
     opening: list[Beat] = Field(default_factory=list)  # orientation, prequestions, pre-load
     sections: list[Section] = Field(default_factory=list)

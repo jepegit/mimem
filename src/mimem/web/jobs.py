@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import Any
 
 from mimem.assistant.workspace import Workspace, slugify
+from mimem.brief import BriefError
 from mimem.config import Expertise, Listener, Profile, Settings, load_listener, load_profile
 from mimem.elaborate import plan_requests
 from mimem.fieldreport import write_field_report
@@ -36,6 +37,7 @@ from mimem.llm import Cached, Client
 from mimem.llm.cost import BudgetExceededError
 from mimem.llm.providers import make_live_client
 from mimem.pipeline import BuildResult, build_all
+from mimem.recap import RECAP_DIR, write_recap
 from mimem.speak import EngineOptions, SpeechChunk, create, speak_programme, speech_chunks
 from mimem.web.settings import WebSettings
 
@@ -87,6 +89,21 @@ class JobOptions:
 
 
 @dataclass
+class Recap:
+    """The short recap of a finished programme, made when somebody asks for it."""
+
+    status: str = "queued"  # queued | running | done | failed
+    doing: str = ""
+    error: str | None = None
+    minutes: float | None = None
+    audio_error: str | None = None
+
+    @property
+    def working(self) -> bool:
+        return self.status in {"queued", "running"}
+
+
+@dataclass
 class Job:
     """One upload and what became of it. Serialised as ``job.json``."""
 
@@ -126,6 +143,7 @@ class Job:
     #: Why ``field-report.md`` could not be written, when it could not. The report is a
     #: diagnostic; failing to write it never fails a build, but it is not silently absent.
     field_report_error: str | None = None
+    recap: Recap | None = None
 
     @property
     def done(self) -> bool:
@@ -143,6 +161,8 @@ class Job:
         known = set(cls.__dataclass_fields__)
         data = {k: v for k, v in raw.items() if k in known}
         data["options"] = JobOptions(**raw.get("options", {}))
+        if data.get("recap"):
+            data["recap"] = Recap(**data["recap"])
         return cls(**data)
 
 
@@ -222,6 +242,19 @@ class JobStore:
         # Oldest first, so they run in the order they were uploaded.
         return list(reversed(pending))
 
+    def recover_recaps(self) -> list[str]:
+        """The same for recaps, which are asked for long after their programme was built."""
+        pending: list[str] = []
+        for job in self.all():
+            if job.recap is None or not job.recap.working:
+                continue
+            if job.recap.status == "queued":
+                pending.append(job.id)
+                continue
+            job.recap = Recap(status="failed", error="the server stopped while it was being made")
+            self.save(job)
+        return pending
+
 
 def safe_filename(name: str) -> str:
     """The uploaded file's own name, minus anything that could act as a path."""
@@ -253,41 +286,114 @@ def _with_figures(profile: Profile, describe: bool) -> Profile:
     return wanted
 
 
+#: The two things the worker makes. A recap's is the name of its folder.
+BUILD = "build"
+
+#: A recap takes one call, or two if a point has to be corrected.
+RECAP_CALLS = 2.0
+
+
 class JobRunner:
     """The single worker. ``submit`` queues; the thread (or ``run_pending``) builds."""
 
     def __init__(self, store: JobStore, settings: WebSettings) -> None:
         self.store = store
         self.settings = settings
-        self._queue: queue.Queue[str] = queue.Queue()
+        #: What to make, and for which programme.
+        self._queue: queue.Queue[tuple[str, str]] = queue.Queue()
         self._thread: threading.Thread | None = None
 
     def start(self) -> None:
         for job_id in self.store.recover():
-            self._queue.put(job_id)
+            self.submit(job_id)
+        for job_id in self.store.recover_recaps():
+            self._queue.put((RECAP_DIR, job_id))
         if self.settings.background and self._thread is None:
             self._thread = threading.Thread(target=self._loop, name="mimem-builds", daemon=True)
             self._thread.start()
 
     def submit(self, job_id: str) -> None:
-        self._queue.put(job_id)
+        self._queue.put((BUILD, job_id))
+
+    def submit_recap(self, job: Job) -> None:
+        """Queue a recap of a finished programme, unless there is one or one is on its way."""
+        if job.recap is not None and job.recap.status != "failed":
+            return
+        job.recap = Recap()
+        self.store.save(job)
+        self._queue.put((RECAP_DIR, job.id))
 
     def run_pending(self) -> None:
         """Build everything queued, in this thread. For tests and for ``background=False``."""
         while True:
             try:
-                job_id = self._queue.get_nowait()
+                kind, job_id = self._queue.get_nowait()
             except queue.Empty:
                 return
-            self.process(job_id)
+            self._make(kind, job_id)
 
     def _loop(self) -> None:
         while True:
-            job_id = self._queue.get()
+            kind, job_id = self._queue.get()
             try:
-                self.process(job_id)
-            except Exception:  # pragma: no cover - process() records its own failures
+                self._make(kind, job_id)
+            except Exception:  # pragma: no cover - both record their own failures
                 log.exception("job %s crashed the worker", job_id)
+
+    def _make(self, kind: str, job_id: str) -> None:
+        if kind == RECAP_DIR:
+            self.process_recap(job_id)
+        else:
+            self.process(job_id)
+
+    def process_recap(self, job_id: str) -> None:
+        job = self.store.load(job_id)
+        recap = job.recap = Recap(status="running")
+        self.store.save(job)
+        try:
+            self._recap(job, recap)
+            recap.status = "done"
+        except BudgetExceededError as exc:  # pragma: no cover - the cap is above two calls
+            recap.status, recap.error = "failed", str(exc)
+        except BriefError as exc:
+            recap.status, recap.error = "failed", str(exc)
+        except Exception as exc:
+            log.exception("recap of %s failed", job.id)
+            recap.status, recap.error = "failed", f"{type(exc).__name__}: {exc}"
+        recap.doing = ""
+        self.store.save(job)
+
+    def _recap(self, job: Job, recap: Recap) -> None:
+        check = self.settings.claude_status()
+        if not check.ok:
+            raise BriefError(f"Claude writes the recap, and it is unavailable: {check.detail}")
+
+        def doing(what: str) -> None:
+            recap.doing = what
+            self.store.save(job)
+
+        doing("Claude is writing it")
+        result = write_recap(
+            self.store.directory(job.id),
+            self._claude(),
+            listener_for(job.options),
+            budget=RECAP_CALLS,
+            progress=lambda _, subject: doing(f"Claude is {subject} it"),
+        )
+        recap.minutes = round(result.script.est_seconds / 60, 1)
+        if not result.lint.ok:
+            first = result.lint.errors[0]
+            raise BriefError(f"it broke a design rule, {first.rule}: {first.message}")
+        doing("making the audio")
+        name = job.engine or job.options.engine or self.settings.engine
+        try:
+            engine = create(name, self._engine_options(name, job.options.voice))
+            spoken = speak_programme(result.script, engine, result.out_dir, audio_format="mp3")
+            recap.audio_error = spoken.mp3_error
+        except Exception as exc:
+            # As for a programme: the text is good, and the page shows it.
+            log.exception("no audio for the recap of %s", job.id)
+            recap.audio_error = f"{type(exc).__name__}: {exc}"
 
     def process(self, job_id: str) -> None:
         job = self.store.load(job_id)
@@ -329,6 +435,9 @@ class JobRunner:
             job.ai_fix = check.fix or "run `mimem doctor` to see what is missing"
             return None
         job.provider = PROVIDER
+        return self._claude()
+
+    def _claude(self) -> Client:
         # Cached like the CLI's client, so rebuilding the same paper does not spend the plan's
         # usage on answers it already has.
         return Cached(inner=make_live_client(PROVIDER), directory=self.store.root / "cache" / "llm")

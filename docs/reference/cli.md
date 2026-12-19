@@ -336,6 +336,18 @@ is free and identical for ever after.
 **This is the one command that always bills**, which is why it is separate from `build` rather
 than a flag on it.
 
+## `recap`
+
+```bash
+uv run mimem recap out/paper --provider claude-code --speak piper
+```
+
+Writes two or three minutes about a programme you have already built, for when you have heard it: a
+few questions with time to answer, then what else is worth keeping. A model writes it, and its
+numbers and directions are checked against the paper, as for the [`brief`
+profile](../listening/tuning.md). The result goes in `recap/` inside the programme. `--provider`,
+`--model`, `--base-url`, `--budget`, `--speak`, `--voice` and `--format` work as for `build`.
+
 ## `profiles`
 
 ```bash

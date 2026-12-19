@@ -46,6 +46,7 @@ from mimem.llm.cost import BudgetExceededError
 from mimem.llm.providers import PROVIDERS
 from mimem.pipeline import build_all
 from mimem.plan import plan as run_plan
+from mimem.recap import write_recap
 from mimem.render import narrate as run_narrate
 from mimem.render import render as run_render
 from mimem.render import render_audio
@@ -750,6 +751,55 @@ def speak(
             return
 
     _report_spoken(spoken)
+
+
+@app.command()
+def recap(
+    programme: Annotated[Path, typer.Argument(help="a build directory, as `mimem build` left it")],
+    provider: Annotated[
+        str, typer.Option("--provider", help=f"one of: {', '.join(PROVIDERS)}")
+    ] = "anthropic",
+    model: Annotated[str | None, typer.Option("--model")] = None,
+    base_url: Annotated[
+        str | None, typer.Option("--base-url", help="for --provider openai/local")
+    ] = None,
+    budget: Annotated[float | None, typer.Option("--budget", help=BUDGET_HELP)] = None,
+    speak_with: Annotated[
+        str | None,
+        typer.Option("--speak", help=f"also synthesise audio; one of: {', '.join(ENGINES)}"),
+    ] = None,
+    voice: Annotated[str | None, typer.Option("--voice", help="engine's own voice name")] = None,
+    audio_format: Annotated[
+        str, typer.Option("--format", help="with --speak: wav, or mp3 if ffmpeg is installed")
+    ] = "wav",
+) -> None:
+    """Two or three minutes on a paper you have already heard: questions, then what else to keep.
+
+    **This one calls a model.** A recap is written, so unlike `build` there is no local version.
+    It goes in `recap/` inside the programme.
+    """
+    client = _make_client(None, True, model, Settings(), False, provider, base_url)
+    try:
+        with console.status("writing the recap..."):
+            result = write_recap(programme, client, load_listener(), budget=budget, model=model)
+    except (BriefError, BudgetExceededError) as exc:
+        _fail(str(exc))
+        return
+    _print_elaboration(result.elaboration)
+    console.print(f"[green]wrote[/] {result.out_dir}")
+    _report_lint(result.lint)
+    if not result.lint.ok:
+        raise typer.Exit(code=1)
+    if speak_with is not None:
+        try:
+            engine = create_engine(speak_with, EngineOptions(voice=voice))
+            spoken = speak_programme(
+                result.script, engine, result.out_dir, audio_format=audio_format
+            )
+        except (EngineError, AudioError, ValueError) as exc:
+            _fail(str(exc))
+            return
+        _report_spoken(spoken)
 
 
 @app.command("rules")

@@ -24,7 +24,7 @@ from mimem.lint.rules import DEFAULT_RULES, LintRule, Severity, Violation
 from mimem.lint.script_rules import ScriptRule, script_rules
 
 #: Why a rule with ``needs_questions`` did not run.
-NO_QUESTIONS = "a brief asks no questions"
+NO_QUESTIONS = "a brief or a recap does not ask one per section"
 
 
 @dataclass
@@ -100,7 +100,7 @@ def lint_all(bundle: Bundle, profile: Profile | None = None) -> LintReport:
     """Every rule there is: the plan, the narration, and the differences between the artefacts.
 
     This is what ``mimem build`` runs and what CI enforces. Nothing is skipped, so ``clean``
-    from here means clean -- except on a brief, which asks no questions, and the report says so.
+    from here means clean -- except on a brief or a recap, whose report says so.
     """
     report = lint_script(bundle.script, bundle.audio, profile)
     report.skipped = [reason for reason in report.skipped if reason.endswith(NO_QUESTIONS)]

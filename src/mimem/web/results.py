@@ -16,6 +16,7 @@ from typing import Any
 
 from mimem.fieldreport import REPORT_JSON, REPORT_MD, FieldReport
 from mimem.ir import BeatType, Document, Script
+from mimem.recap import RECAP_DIR
 from mimem.render import AUDIO_TXT_FILE
 from mimem.speak import TIMINGS_FILE
 
@@ -64,6 +65,9 @@ def zip_bytes(directory: Path, prefix: str) -> bytes:
     names += [f"{FIGURE_DIR}/{name}" for name in figure_files(directory)]
     if "audio.mp3" in names and "audio.wav" in names:
         names.remove("audio.wav")
+    recap = directory / RECAP_DIR
+    if (audio := playable(recap)) is not None:
+        names += [f"{RECAP_DIR}/{name}" for name in (audio, "study.md")]
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         for name in names:

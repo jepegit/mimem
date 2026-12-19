@@ -32,6 +32,7 @@ from mimem.config import Expertise, Settings, load_profile
 from mimem.explain import explain_beat, inspect_document
 from mimem.llm.reach import Check, survey
 from mimem.pipeline import STAGES
+from mimem.recap import RECAP_DIR
 from mimem.web import results
 from mimem.web.jobs import SPEAK_STAGE, Job, JobOptions, JobRunner, JobStore
 from mimem.web.settings import ACCEPTED_EXTENSIONS, WebSettings
@@ -239,7 +240,6 @@ def create_app(settings: WebSettings | None = None) -> FastAPI:
         return page(
             request,
             "result.html",
-            job=job,
             downloads=results.available_downloads(directory),
             playable=results.playable(directory),
             chapters=results.chapters(script, directory) if script else [],
@@ -252,7 +252,36 @@ def create_app(settings: WebSettings | None = None) -> FastAPI:
             drop_report=results.read_text(directory, "drop-report.md"),
             inspection=inspection,
             field_report=results.read_field_report(directory),
+            **_recap(job),
         )
+
+    def _recap(job: Job) -> dict[str, Any]:
+        directory = store.directory(job.id) / RECAP_DIR
+        ready = job.recap is not None and job.recap.status == "done"
+        script = results.read_script(directory) if ready else None
+        return {
+            "job": job,
+            "claude": claude.get(),
+            "recap_playable": results.playable(directory) if ready else None,
+            "recap_lines": [b.text for b in script.beats() if b.text.strip()] if script else [],
+        }
+
+    @app.get("/programmes/{job_id}/recap", response_class=HTMLResponse)
+    def recap(request: Request, job_id: str) -> HTMLResponse:
+        return page(request, "_recap.html", **_recap(job_or_404(job_id)))
+
+    @app.post("/programmes/{job_id}/recap")
+    def make_recap(job_id: str) -> RedirectResponse:
+        job = job_or_404(job_id)
+        if job.status != "done":
+            raise HTTPException(409, "only a finished programme can have a recap")
+        runner.submit_recap(job)
+        return RedirectResponse(f"/programmes/{job_id}#recap", status_code=303)
+
+    @app.get("/programmes/{job_id}/recap/play")
+    def play_recap(job_id: str) -> FileResponse:
+        job_or_404(job_id)
+        return _inline_audio(store.directory(job_id) / RECAP_DIR)
 
     @app.get("/programmes/{job_id}/download/{name}")
     def download(job_id: str, name: str) -> FileResponse:
@@ -279,16 +308,7 @@ def create_app(settings: WebSettings | None = None) -> FastAPI:
         """The audio inline, for the player. FileResponse answers range requests, which is
         what lets the browser seek -- and so what makes the chapter links work at all."""
         job_or_404(job_id)
-        directory = store.directory(job_id)
-        name = results.playable(directory)
-        if name is None:
-            raise HTTPException(404, "this programme has no audio")
-        return FileResponse(
-            directory / name,
-            media_type=results.MEDIA_TYPES[Path(name).suffix],
-            content_disposition_type="inline",
-            filename=name,
-        )
+        return _inline_audio(store.directory(job_id))
 
     @app.get("/programmes/{job_id}/zip")
     def download_zip(job_id: str) -> Response:
@@ -367,6 +387,18 @@ def create_app(settings: WebSettings | None = None) -> FastAPI:
         )
 
     return app
+
+
+def _inline_audio(directory: Path) -> FileResponse:
+    name = results.playable(directory)
+    if name is None:
+        raise HTTPException(404, "there is no audio here")
+    return FileResponse(
+        directory / name,
+        media_type=results.MEDIA_TYPES[Path(name).suffix],
+        content_disposition_type="inline",
+        filename=name,
+    )
 
 
 def _progress(job: Job) -> dict[str, Any]:

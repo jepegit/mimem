@@ -44,6 +44,10 @@ OPERATORS = {
     # U+2044, which a typesetter uses for a real fraction: one-quarter written that way
     # is "one over four", and a corpus of twelve papers had ten of them.
     "⁄": " over ",
+    # The "where W ∈ R..." clause under an equation is prose to the extractor, so it is narrated.
+    # One machine-learning paper had fifteen of them, and with the dot operator (U+22C5, a
+    # third look-alike of the two middle dots above) they were all 16 of its TTS-01 errors.
+    "∈": " in ", "⋅": " times ",
 }  # fmt: skip
 
 #: Characters that carry no spoken content at all -- page furniture, footnote markers, marks

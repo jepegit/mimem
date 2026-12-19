@@ -230,6 +230,7 @@ def create_app(settings: WebSettings | None = None) -> FastAPI:
             downloads=results.available_downloads(directory),
             playable=results.playable(directory),
             chapters=results.chapters(script, directory) if script else [],
+            figures=results.figures(directory, script, doc),
             lines=results.script_lines(script) if script else [],
             dropped=manifest.get("dropped", []),
             notes=manifest.get("notes", []),
@@ -251,6 +252,14 @@ def create_app(settings: WebSettings | None = None) -> FastAPI:
         return FileResponse(
             path, media_type=results.MEDIA_TYPES.get(path.suffix), filename=f"{job_id}-{name}"
         )
+
+    @app.get("/programmes/{job_id}/figures/{name}")
+    def figure(job_id: str, name: str) -> FileResponse:
+        job_or_404(job_id)
+        directory = store.directory(job_id)
+        if name not in results.figure_files(directory):
+            raise HTTPException(404, f"this programme has no figure {name!r}")
+        return FileResponse(directory / results.FIGURE_DIR / name, media_type="image/png")
 
     @app.get("/programmes/{job_id}/play")
     def play(job_id: str) -> FileResponse:

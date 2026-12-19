@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from mimem.fieldreport import REPORT_JSON, REPORT_MD, FieldReport
-from mimem.ir import Document, Script
+from mimem.ir import BeatType, Document, Script
 from mimem.render import AUDIO_TXT_FILE
 from mimem.speak import TIMINGS_FILE
 
@@ -33,6 +33,9 @@ DOWNLOADS: dict[str, str] = {
     TIMINGS_FILE: "Where every beat starts in the audio",
     REPORT_MD: "Field report: what may be spoken wrongly, with a brief for a coding agent",
 }
+
+#: Where the build writes figure crops, relative to the programme.
+FIGURE_DIR = "figures"
 
 #: What the player can be given, smallest first.
 PLAYABLE = ("audio.mp3", "audio.wav")
@@ -57,6 +60,8 @@ def zip_bytes(directory: Path, prefix: str) -> bytes:
     The WAV is left out when there is an MP3: it is the same audio at four times the size.
     """
     names = [name for name, _ in available_downloads(directory)]
+    # study.md links these, and its links were broken in every zip that left them out.
+    names += [f"{FIGURE_DIR}/{name}" for name in figure_files(directory)]
     if "audio.mp3" in names and "audio.wav" in names:
         names.remove("audio.wav")
     buffer = io.BytesIO()
@@ -93,6 +98,17 @@ def read_text(directory: Path, name: str) -> str | None:
     return path.read_text(encoding="utf-8") if path.is_file() else None
 
 
+def _starts(directory: Path) -> dict[str, float]:
+    """The second each beat starts at in the audio. Empty when there is none."""
+    path = directory / TIMINGS_FILE
+    if not path.is_file():
+        return {}
+    return {
+        str(chunk["id"]): float(chunk["start"])
+        for chunk in json.loads(path.read_text(encoding="utf-8")).get("chunks", [])
+    }
+
+
 @dataclass(frozen=True)
 class Chapter:
     title: str
@@ -106,13 +122,7 @@ def chapters(script: Script, directory: Path) -> list[Chapter]:
     script's word-count estimate: on Piper the two differ by tens of seconds over a programme,
     and a chapter link that lands mid-sentence is worse than none.
     """
-    path = directory / TIMINGS_FILE
-    if not path.is_file():
-        return []
-    starts = {
-        str(chunk["id"]): float(chunk["start"])
-        for chunk in json.loads(path.read_text(encoding="utf-8")).get("chunks", [])
-    }
+    starts = _starts(directory)
 
     def first(beat_ids: list[str]) -> float | None:
         return next((starts[b] for b in beat_ids if b in starts), None)
@@ -131,6 +141,110 @@ def chapters(script: Script, directory: Path) -> list[Chapter]:
         if start is not None:
             out.append(Chapter(title=title, start=start))
     return out
+
+
+@dataclass(frozen=True)
+class Figure:
+    """One cropped figure, and when to show it."""
+
+    file: str
+    label: str
+    caption: str
+    alt: str
+    page: int | None
+    width: int | None
+    height: int | None
+    #: Second in the audio to show it at. ``None`` without audio, or with nothing to match it to.
+    start: float | None
+    #: Whether the narration mentions it there. ``False`` means ``start`` is only the passage
+    #: nearest the figure in the paper, and the page says so rather than implying a mention.
+    mentioned: bool
+
+
+def figure_files(directory: Path) -> list[str]:
+    """The image files this build recorded and wrote, which are the only ones ever served."""
+    names = [Path(str(f.get("path", ""))).name for f in read_manifest(directory).get("figures", [])]
+    return [n for n in dict.fromkeys(names) if n and (directory / FIGURE_DIR / n).is_file()]
+
+
+def figures(directory: Path, script: Script | None, doc: Document | None) -> list[Figure]:
+    """Every figure in the paper's order, each with the moment the player should show it."""
+    available = set(figure_files(directory))
+    order = {block.id: n for n, block in enumerate(doc.blocks)} if doc else {}
+    captions = {block.id: block.text for block in doc.blocks} if doc else {}
+    beats = _timed_beats(script, directory) if script else []
+
+    # Keyed by file: before crops had unique names, two captions could claim one, and the last
+    # one written is the one in the picture.
+    found: dict[str, Figure] = {}
+    for entry in read_manifest(directory).get("figures", []):
+        file = Path(str(entry.get("path", ""))).name
+        if file not in available:
+            continue
+        block_id = str(entry.get("block_id", ""))
+        start, mentioned = _moment(block_id, entry.get("references", []), beats, order)
+        label = f"{str(entry.get('label') or 'figure').title()} {entry.get('number') or ''}".strip()
+        found.pop(file, None)
+        found[file] = Figure(
+            file=file,
+            label=label,
+            caption=captions.get(block_id) or str(entry.get("subject") or ""),
+            alt=str(entry.get("subject") or "") or label,
+            page=entry.get("page"),
+            width=entry.get("width"),
+            height=entry.get("height"),
+            start=start,
+            mentioned=mentioned,
+        )
+    return list(found.values())
+
+
+def _timed_beats(script: Script, directory: Path) -> list[tuple[float, set[str], bool]]:
+    """``(start, source blocks, announces a figure)`` for the narration, in spoken order.
+
+    Only the beats that follow the paper. The opening, the review and the glosses take their
+    evidence from anywhere in it: a gloss in the introduction cited a sentence about figure 5,
+    and the figure came up before figure 1.
+    """
+    announcing = {BeatType.FIGURE, BeatType.TABLE}
+    starts = _starts(directory)
+    return [
+        (
+            starts[beat.id],
+            {span.block_id for span in beat.spans},
+            beat.type in announcing,
+        )
+        for section in script.sections
+        for segment in section.segments
+        for beat in segment.beats
+        if beat.id in starts and beat.type in {BeatType.EXPOSITION, *announcing}
+    ]
+
+
+def _moment(
+    block_id: str,
+    references: list[str],
+    beats: list[tuple[float, set[str], bool]],
+    order: dict[str, int],
+) -> tuple[float | None, bool]:
+    """When to show a figure: where it is announced, else its nearest passage."""
+    for start, blocks, announces in beats:
+        if announces and block_id in blocks:
+            return start, True
+    # A skim programme announces no figures, so fall back on the paper: the sentence that refers
+    # to the figure if one was kept, otherwise whatever is closest to its caption.
+    for start, blocks, _ in beats:
+        if blocks.intersection(references):
+            return start, False
+    if block_id not in order:
+        return None, False
+    here = order[block_id]
+    near = [
+        (min(abs(order[b] - here) for b in blocks if b in order), start)
+        for start, blocks, _ in beats
+        if any(b in order for b in blocks)
+    ]
+    return (min(near)[1], False) if near else (None, False)
 
 
 @dataclass(frozen=True)

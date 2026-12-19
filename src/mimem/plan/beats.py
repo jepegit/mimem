@@ -731,10 +731,16 @@ def make_card(
         question = f"What did the paper say about {term}?"
 
     answer = factory.speak(f"Here's the answer about {term}.") + f" {support.spoken}"
+    span = support.span
     return Card(
         # Salted with the supporting span: two sections may legitimately ask about one concept,
         # and two cards with the same id would collide in cards.json and in the review block.
-        id="k_" + beat_id(BeatType.PROMPT, question, f"{term}:{support.span.block_id}")[2:],
+        # The whole span, because the block alone is a paragraph: two sentences of one abstract
+        # shared an id, and the review log, which is keyed on it, rescheduled them as one card.
+        id="k_"
+        + beat_id(
+            BeatType.PROMPT, question, f"{term}:{span.block_id}:{span.char_start}:{span.char_end}"
+        )[2:],
         concept_id=concept.id,
         subject=term,
         prompt=factory.speak(question),
@@ -742,7 +748,7 @@ def make_card(
         prompt_type=prompt_type,
         difficulty=concept.difficulty,
         section_id=section_id,
-        spans=[support.span],
+        spans=[span],
     )
 
 

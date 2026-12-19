@@ -333,6 +333,34 @@ def test_prequestions_are_drawn_from_the_whole_card_pool(
     assert {b.card_id for b in asked} <= {c.id for c in script.cards}
 
 
+def test_cards_from_two_sentences_of_one_paragraph_have_their_own_ids(
+    study_profile: Profile,
+) -> None:
+    """Rule RET-05. The id was made from the question and the paragraph, not the sentence.
+
+    "What did they report for X?" about two sentences of one abstract gave two cards one id, in
+    ten of thirteen papers. The review log is keyed on it, so answering one rescheduled both.
+    """
+    from mimem.ir import Concept, Span
+    from mimem.plan.beats import BeatFactory, make_card
+    from mimem.plan.support import Support
+
+    concept = Concept(id="c1", canonical="capacity retention")
+    factory = BeatFactory(study_profile)
+
+    def card_at(start: int) -> Card:
+        sentence = f"Retention was {start} percent."
+        span = Span(block_id="b1", char_start=start, char_end=start + len(sentence))
+        support = Support(
+            concept_id="c1", spoken=sentence, written=sentence, span=span, section_id=None, score=1
+        )
+        return make_card(concept, support, None, factory)
+
+    assert card_at(0).prompt == card_at(40).prompt
+    assert card_at(0).id != card_at(40).id
+    assert card_at(0).id == card_at(0).id  # a rebuild keeps the listener's history
+
+
 def test_prequestions_ask_about_different_concepts() -> None:
     """Rule PRQ-01. Ranking cards by their concept's budget puts one concept's cards side by side.
 

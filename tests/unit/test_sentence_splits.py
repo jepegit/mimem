@@ -219,3 +219,12 @@ def test_the_split_cap_leaves_room_for_the_verbalizer(cap: int) -> None:
     from mimem.lint.rules import SentenceLength
 
     assert SPLIT_CAP == cap < SentenceLength.HARD_CAP
+
+
+def test_a_dropped_citation_is_not_a_lost_value() -> None:
+    """The narration strips ``[13]`` anyway; counting it threw away most of a real paper's splits."""
+    cited = "The test takes 24 hours [13] and misses fade caused by coupled mechanisms [14-17]."
+    split = ["The test takes 24 hours.", "The test misses fade caused by coupled mechanisms."]
+    assert verify_split(cited, split, cap=25) == []
+    lost = verify_split(cited, ["The test takes long.", split[1]], cap=25)
+    assert [f.value for f in lost] == ["24"], "a value beside a citation still has to survive"

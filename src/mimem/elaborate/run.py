@@ -452,7 +452,7 @@ def _describe_figures(
         except BudgetExceededError:
             raise
         except (LLMUnavailableError, LLMRefusedError) as exc:
-            report.degraded.append(Degradation("figure", label, str(exc), "the caption alone"))
+            _degrade(report, "figure", label, str(exc), "the caption alone", classify(exc))
             continue
 
         report.ledger.record(response, "figure")
@@ -467,7 +467,9 @@ def _describe_figures(
                 if findings
                 else f"confidence {out.confidence:.2f} below {fig.MIN_CONFIDENCE}"
             )
-            report.degraded.append(Degradation("figure", label, reason, "the caption alone"))
+            # Left at its default, the kind said "unreachable" about an answer that had arrived
+            # and been refused, which sends the reader off to fix a connection that works.
+            _degrade(report, "figure", label, reason, "the caption alone", Absence.REJECTED)
             continue
 
         fig.store(doc.block(task.block_id), out)

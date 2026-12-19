@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 from mimem.config import Profile
-from mimem.elaborate import elaborate, plan_requests
+from mimem.elaborate import Absence, elaborate, plan_requests
 from mimem.elaborate import figures as fig
 from mimem.ir import (
     Block,
@@ -28,7 +28,13 @@ from mimem.ir import (
     Segment,
     SourceMeta,
 )
-from mimem.llm.client import BaseClient, Request, Response
+from mimem.llm.client import (
+    BaseClient,
+    LLMRefusedError,
+    LLMUnavailableError,
+    Request,
+    Response,
+)
 from mimem.llm.cost import PNG_MAGIC
 from mimem.llm.schemas import FigureOut
 from mimem.plan.beats import BeatFactory, exposition_beats
@@ -435,3 +441,35 @@ def test_a_description_somebody_asked_for_is_not_cut_for_time(study: Profile, ke
     dropped = enforce(script, 0.0, keep_described_figures=keep)
     assert segment.beats == (described if keep else [])
     assert len(dropped) == (1 if keep else 2), "whatever is cut is still recorded"
+
+
+@pytest.mark.parametrize(
+    ("answer", "kind"),
+    [
+        (_compliant(confidence=0.1), Absence.REJECTED),
+        (LLMUnavailableError("offline"), Absence.UNREACHABLE),
+        (LLMRefusedError("no"), Absence.REFUSED),
+    ],
+)
+def test_the_manifest_says_why_there_is_no_description(
+    tmp_path: Path, answer: FigureOut | Exception, kind: Absence
+) -> None:
+    """A rejected description was reported as "unreachable", which points at the wrong problem."""
+
+    class Answering(BaseClient):
+        def complete(self, request: Request) -> Response:
+            if isinstance(answer, Exception):
+                raise answer
+            return Response(data=answer, model="fake")
+
+    doc = _doc()
+    doc.block("c1").attrs["caption"]["image"] = "figure-3.png"
+    (tmp_path / "figure-3.png").write_bytes(b"png")
+    report = elaborate(
+        doc,
+        ConceptRegistry(doc_id="d1"),
+        Profile(name="study"),
+        client=Answering(),
+        out_dir=tmp_path,
+    )
+    assert [d.kind for d in report.degraded if d.task == "figure"] == [kind]

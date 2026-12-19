@@ -29,6 +29,7 @@ from dataclasses import dataclass
 
 from mimem.config import Listener, Profile
 from mimem.ir import Block, BlockKind, Document, TriageAction
+from mimem.verbalize.citations import NUMERIC_CITATION
 from mimem.verify import Finding, Severity, numbers_in
 
 #: Kinds whose text is not read out as prose. A table announced by its caption has no sentences
@@ -118,7 +119,12 @@ def verify_split(original: str, sentences: list[str], *, cap: int) -> list[Findi
     # The direction rule GRD-03 cannot check, because everything else stage 6 writes is allowed
     # to leave things out and a split is not. A summary of a sentence passes every check in
     # `check` and fails this one, which is the whole basis for doing this to a paper's own words.
-    for value in sorted(set(numbers_in(original)) - set(numbers_in(joined))):
+    #
+    # Citations are not values. The narration strips "[13]" whoever wrote the sentence, and a
+    # model told to write speech leaves it out, so counting it as a lost number threw away most
+    # of the good splits on a paper that cites by number.
+    values = set(numbers_in(NUMERIC_CITATION.sub(" ", original)))
+    for value in sorted(values - set(numbers_in(joined))):
         out.append(
             Finding(
                 kind="number",

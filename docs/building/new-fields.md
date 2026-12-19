@@ -154,4 +154,7 @@ To add a detector, write a `find_*` function in `src/mimem/fieldreport.py` that 
 from `field_report`. If it reports evidence that something was spoken wrongly, make it
 *likely-problem*; if it only reports something to check, make it *worth-a-look*.
 
+To find out which gaps hit the most papers, run the field report over a whole folder at once:
+see [Improving mimem from a folder of papers](corpus.md).
+
 [agents]: https://github.com/jepegit/mimem/blob/main/AGENTS.md

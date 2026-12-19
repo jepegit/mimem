@@ -23,6 +23,9 @@ from mimem.clean import clean as run_clean
 from mimem.concepts import build as build_registry
 from mimem.concepts import norms
 from mimem.config import Listener, Profile, Settings, load_listener, load_profile
+from mimem.corpus import DEFAULT_FOLDER as DEFAULT_CORPUS_FOLDER
+from mimem.corpus import DEFAULT_OUT as DEFAULT_CORPUS_OUT
+from mimem.corpus import run_corpus, write_corpus_report
 from mimem.elaborate import elaborate as run_elaborate
 from mimem.elaborate import plan_requests
 from mimem.eval import BASELINE
@@ -571,6 +574,49 @@ def field_report_command(
         line = f"  [{finding.severity}] {finding.title} ({finding.count})"
         console.print(line, style="dim", markup=False, highlight=False)
     console.print(f"[green]wrote[/] {', '.join(str(p) for p in written)}")
+    console.print(f"[dim]{PRIVACY_NOTE}[/]")
+
+
+@app.command("corpus")
+def corpus_command(
+    folder: Annotated[
+        Path, typer.Argument(help="folder of papers (default: local/corpus, gitignored)")
+    ] = DEFAULT_CORPUS_FOLDER,
+    out_dir: Annotated[
+        Path, typer.Option("--out", "-o", help="where builds and reports go")
+    ] = DEFAULT_CORPUS_OUT,
+    profile_name: Annotated[str, typer.Option("--profile", "-p")] = "study",
+    top: Annotated[int, typer.Option("--top", help="findings in the fixing brief")] = 3,
+) -> None:
+    """Build every paper in a folder and rank what went wrong across all of them.
+
+    Each paper gets a local build and a field report; the findings are merged by category and
+    ranked by how many papers each one hits, compared with the previous run. Writes
+    ``corpus-report.md`` (ending in a brief for the fixing step) and ``corpus-report.json``.
+    The papers and the reports stay out of the repository. See ``docs/building/corpus.md``.
+    """
+    profile, _ = _profile_and_listener(profile_name, None, Settings())
+    try:
+        with console.status("building...") as status:
+            report = run_corpus(
+                folder, out_dir, profile, on_paper=lambda p: status.update(f"building {p}")
+            )
+    except FileNotFoundError as exc:
+        _fail(str(exc))
+        return
+    if not report.papers:
+        _fail(f"no papers in {folder} (looked for .pdf, .md, .txt, .epub)")
+        return
+    written = write_corpus_report(report, out_dir, top=top)
+    console.print(report.summary(), markup=False, highlight=False)
+    for n, finding in enumerate(report.findings[:top], 1):
+        status_note = f", {finding.status}" if finding.status else ""
+        line = (
+            f"  {n}. [{finding.severity}] {finding.title} "
+            f"({len(finding.papers)} papers{status_note})"
+        )
+        console.print(line, style="dim", markup=False, highlight=False)
+    console.print(f"[green]wrote[/] {written[0]}")
     console.print(f"[dim]{PRIVACY_NOTE}[/]")
 
 

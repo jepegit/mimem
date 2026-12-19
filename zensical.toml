@@ -43,6 +43,7 @@ nav = [
     "building/stages.md",
     "building/extending.md",
     "building/new-fields.md",
+    "building/corpus.md",
     "building/web.md",
     "DESIGN-RULES.md",
     "PLAN-part1.md",

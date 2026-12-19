@@ -199,6 +199,11 @@ def _requests(
     listener: Listener | None,
 ) -> Iterator[Request]:
     """The requests, in the order rule DIF-02 spends the budget."""
+    if profile.brief_minutes is not None:
+        from mimem.brief import brief_request  # which is built on this module
+
+        yield brief_request(doc, profile, listener)
+        return
     document = _document_text(doc)
     pool = gather(doc, dict(registry.concepts), profile, listener)
     candidates = _candidates(registry, profile)
@@ -262,6 +267,8 @@ def elaborate(
     of a build that is slow *and* silent -- twenty-six calls with no output looks exactly like a
     hang, which is how it was first reported.
     """
+    if profile.brief_minutes is not None:
+        raise ValueError("a brief has no stage 6 of its own: use `mimem build --llm -p brief`")
     client = client or NullClient()
     report = ElaborationReport(ledger=Ledger(cap=budget, unit=budget_unit(client)))
 
@@ -585,6 +592,8 @@ GROUNDING_KINDS: dict[str, tuple[str, ...]] = {
     # is excused the name check for the reason an anchor is: the legend names species the
     # running text often never mentions.
     "figure": ("number", "year", "direction"),
+    # Names are excused: the check on them is a warning, and a brief is mostly paraphrase.
+    "brief": ("number", "year", "direction"),
 }
 
 

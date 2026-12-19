@@ -1,0 +1,21 @@
+# For when the question is "what does it say?", not "how do I remember it?".
+name: brief
+description: >
+  Four to five minutes: the problem, what they did, what they found, and the limits. Claude writes
+  it and its numbers are checked against the paper, so it needs AI on. No questions, and figures
+  are not described.
+
+wpm: 155
+brief_minutes: 5
+
+# One segment per part, so these are the bounds on a part.
+segments:
+  target_min: 10
+  target_max: 150
+  hard_max: 240
+
+pauses:
+  segment_boundary: 1.0
+  section_boundary: 1.5
+
+numeric_fidelity: exact

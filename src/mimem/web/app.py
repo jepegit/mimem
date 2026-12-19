@@ -95,12 +95,14 @@ def create_app(settings: WebSettings | None = None) -> FastAPI:
         except KeyError:
             raise HTTPException(404, f"no programme {job_id!r}") from None
 
-    def profile_names() -> list[tuple[str, str]]:
+    def profile_names() -> list[tuple[str, str, bool]]:
+        """Name, description, and whether only Claude can write it."""
         config = Settings()
         out = []
         for path in sorted(config.profiles_dir.glob("*.yaml")):
             profile = load_profile(path.stem, config)
-            out.append((profile.name, " ".join(profile.description.split())))
+            needs_ai = profile.brief_minutes is not None
+            out.append((profile.name, " ".join(profile.description.split()), needs_ai))
         return out
 
     def upload_page(
@@ -173,8 +175,17 @@ def create_app(settings: WebSettings | None = None) -> FastAPI:
                 )
         if not data:
             return upload_page(request, status_code=400, refusal=f"“{name}” is empty.")
-        if profile not in {p for p, _ in profile_names()}:
+        known = {p: needs_ai for p, _, needs_ai in profile_names()}
+        if profile not in known:
             return upload_page(request, status_code=400, refusal=f"No profile {profile!r}.")
+        if known[profile] and ai != "on":
+            # Every other profile builds without Claude. This one cannot, so it is refused here
+            # rather than failing after the paper has been read.
+            return upload_page(
+                request,
+                status_code=400,
+                refusal=f"Claude writes the {profile} profile, so choose AI on and upload again.",
+            )
         if expertise not in {e.value for e in Expertise}:
             return upload_page(request, status_code=400, refusal=f"No expertise {expertise!r}.")
         if chosen is None:

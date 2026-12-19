@@ -15,6 +15,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from mimem.brief import write_brief
 from mimem.clean import clean
 from mimem.concepts import build as build_registry
 from mimem.config import Listener, Profile
@@ -150,7 +151,12 @@ def build_all(
     render_figures(doc, out_dir)
 
     elaboration = None
-    if client is not None:
+    script: Script | None = None
+    if profile.brief_minutes is not None:
+        script, elaboration = write_brief(
+            doc, profile, listener, client, budget=budget, model=model, progress=progress
+        )
+    elif client is not None:
         elaboration = elaborate(
             doc,
             registry,
@@ -164,7 +170,8 @@ def build_all(
         )
     finished("elaborate", "done" if client is not None else "skipped")
 
-    script = plan(doc, registry, profile, listener)
+    if script is None:
+        script = plan(doc, registry, profile, listener)
     # Stage 5 is not a separate call: the verbalizers run inside the planner, on every beat as
     # it is written (docs/building/stages.md, "applied during planning"). So it finishes when
     # planning does, and is reported there -- after stage 6, which is when it really happens --

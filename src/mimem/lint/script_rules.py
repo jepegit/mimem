@@ -38,6 +38,9 @@ class ScriptRule(ABC):
     id: str
     description: str
     severity: Severity = Severity.ERROR
+    #: True for a rule about questions, which a brief does not ask. It is then reported as not
+    #: checked, rather than as passed.
+    needs_questions: bool = False
 
     def __init__(self, profile: Profile | None = None) -> None:
         self.profile = profile or Profile(name="study")
@@ -68,6 +71,7 @@ class PrequestionsFromCards(ScriptRule):
     """
 
     id = "STR-02"
+    needs_questions = True
     description = "every prequestion is a card, and every prequestion is closed"
 
     def check(self, script: Script) -> list[Violation]:
@@ -103,6 +107,7 @@ class SectionEndsWithRecapAndPrompt(ScriptRule):
     """STR-06: every section ends with a micro-recap and one retrieval prompt."""
 
     id = "STR-06"
+    needs_questions = True
     description = "each section ends with a recap and a prompt"
 
     def check(self, script: Script) -> list[Violation]:

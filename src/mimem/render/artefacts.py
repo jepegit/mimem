@@ -157,6 +157,11 @@ def render_study(script: Script, doc: Document | None = None) -> str:
         + ".\n"
     )
 
+    if script.brief:
+        out.extend(_study_brief(script))
+        out.extend(_equation_appendix(script, doc, "\n".join(out)))
+        return "\n".join(out).strip() + "\n"
+
     images = _figure_images(doc)
 
     out.append("\n## Before you start\n")
@@ -187,6 +192,34 @@ def render_study(script: Script, doc: Document | None = None) -> str:
 
     out.extend(_equation_appendix(script, doc, "\n".join(out)))
     return "\n".join(out).strip() + "\n"
+
+
+def _study_brief(script: Script) -> list[str]:
+    """A brief in writing: each point with its exact digits, then every paragraph it rests on.
+
+    The paragraphs are here so that a reader can check the brief without opening the PDF. Each is
+    printed once, however many points cite it (rules GRD-01, NUM-06).
+    """
+    number: dict[str, int] = {}
+    quoted: list[str] = []
+    out = ["\nAn AI wrote this brief. The numbers in brackets are the paragraphs at the end.\n"]
+    for section in script.sections:
+        out.append(f"\n## {section.title}\n")
+        for beat in section.beats():
+            if beat.type is BeatType.POSITION:
+                continue
+            texts = (beat.written_text or "").split("\n")
+            for span, text in zip(beat.spans, texts, strict=False):
+                if span.block_id not in number:
+                    number[span.block_id] = len(number) + 1
+                    page = f" (p{span.page})" if span.page else ""
+                    quoted.append(f"[{number[span.block_id]}]{page} {text}\n")
+            cited = "".join(f"[{number[span.block_id]}]" for span in beat.spans)
+            out.append(f"{beat.attrs.get('point', beat.text)} {cited}".rstrip() + "\n")
+    if script.notes:
+        out.append("\n## Notes\n")
+        out.extend(f"- {note}" for note in script.notes)
+    return [*out, "\n## What it was written from\n", *quoted]
 
 
 def _equation_appendix(script: Script, doc: Document | None, sofar: str) -> list[str]:

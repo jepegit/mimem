@@ -15,7 +15,7 @@ from mimem.config import (
     load_profile,
 )
 
-PROFILE_NAMES = ("skim", "study", "drill")
+PROFILE_NAMES = ("brief", "skim", "study", "drill")
 
 
 @pytest.mark.parametrize("name", PROFILE_NAMES)

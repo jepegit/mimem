@@ -59,7 +59,7 @@ objects.
 
 ## `profiles/*.yaml` — how hard it works you
 
-Three ship with mimem. Pick with `--profile`.
+Four ship with mimem. Pick with `--profile`. These three read the paper to you:
 
 | | `skim` | `study` | `drill` |
 |---|---|---|---|
@@ -67,6 +67,16 @@ Three ship with mimem. Pick with `--profile`.
 | Questions | 1 per section | 1 per segment | 2 per segment |
 | Times an idea comes back | 1 | 2–3 | 3–5 |
 | Use it for | deciding whether to read it properly | the default | material you have to own |
+
+The fourth, `brief`, is for when you have five minutes. A model writes it from the paper: the
+problem, what they did, what they found, and the limits. It needs `--llm` (or AI on in the app),
+and it asks no questions.
+
+Every point names the paragraphs it came from, and its numbers and directions are checked against
+those paragraphs. Points that fail are sent back once. Any that still fail are left out, and the
+notes in `study.md` list them. The check can't catch a wrong conclusion drawn from the right
+numbers, so `study.md` also prints the paragraphs for you to compare. For another length, change
+`brief_minutes` in a copy of the profile.
 
 ```bash
 uv run mimem build paper.pdf --profile drill --out out/paper

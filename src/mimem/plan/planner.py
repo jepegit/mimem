@@ -98,6 +98,9 @@ def plan(
     listener: Listener | None = None,
 ) -> Script:
     """Build the script for ``doc`` (PLAN section 4, stage 7)."""
+    if profile.brief_minutes is not None:
+        # Planned here it would be the whole paper read aloud, and called a brief.
+        raise ValueError("a brief is not planned: use `mimem build --llm -p brief`")
     superscripts = uses_superscript_citations(doc)
     factory = make.BeatFactory(profile, listener, strip_superscripts=superscripts)
     concepts = dict(registry.concepts)

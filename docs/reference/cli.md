@@ -20,7 +20,7 @@ uv run mimem build paper.pdf --out out/paper --listener listener.yaml
 | Option | |
 |---|---|
 | `--out`, `-o` | Output directory. Default `out`. |
-| `--profile`, `-p` | `skim`, `study` (default) or `drill`. |
+| `--profile`, `-p` | `skim`, `study` (default), `drill`, or `brief`, which needs `--llm`. |
 | `--listener` | Your `listener.yaml`. The single biggest quality lever. |
 | `--llm` / `--local` | Call a model for stage 6, or skip it. Default `--local`. |
 | `--provider` | With `--llm`: `anthropic` (default), `openai`, `local` or `claude-code` ([your subscription](../ai/claude-code.md)). |

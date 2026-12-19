@@ -19,6 +19,7 @@ from rich.table import Table
 
 from mimem import __version__
 from mimem import env as dotenv
+from mimem.brief import BriefError
 from mimem.clean import clean as run_clean
 from mimem.concepts import build as build_registry
 from mimem.concepts import norms
@@ -688,10 +689,7 @@ def build(
                 model=model,
                 progress=tick if live else None,
             )
-    except IngestError as exc:
-        _fail(str(exc))
-        return
-    except BudgetExceededError as exc:
+    except (IngestError, BudgetExceededError, BriefError) as exc:
         _fail(str(exc))
         return
 

@@ -33,6 +33,7 @@ from mimem.verbalize.numbers import (
 from mimem.verbalize.parens import verbalize_parentheticals
 from mimem.verbalize.symbols import (
     apply_lexicon,
+    expand_mid_sentence_etc,
     normalize,
     verbalize_indices,
     verbalize_symbols,
@@ -93,6 +94,7 @@ def verbalize_text(
     # has already turned "NMC811" into "NMC eight one one" on its own terms.
     if listener and listener.lexicon:
         text = apply_lexicon(text, listener.lexicon)
+    text = expand_mid_sentence_etc(text)
     text = verbalize_citations(
         text, verbosity=profile.citations, strip_superscripts=strip_superscripts
     )

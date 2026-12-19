@@ -70,7 +70,19 @@ DROP_CHARS = '§¶†‡•▪◦※★☆©®™|¦^_`{}[]()<>\\/*#$€£¥"¨�
 #: token -- "f 0" -- which reads as a digit to the number rules and reached the audio track of a
 #: Markdown source as exactly that. Rewritten before the numbers run, so that the index is
 #: verbalized like any other number and a listener hears "f sub zero".
-SUB_SUPER_RE = re.compile(r"\b([A-Za-z][A-Za-z]{0,3})([_^])\{?([A-Za-z0-9]{1,6})\}?")
+SUB_SUPER_RE = re.compile(
+    rf"\b([A-Za-z{''.join(GREEK)}][A-Za-z]{{0,3}})([_^])\{{?([A-Za-z0-9]{{1,6}})\}}?"
+)
+
+#: A Greek letter with its index welded on, which is how a PDF gives a subscript: "a fitting
+#: constant β1". A Greek letter is a word character, so the number verbalizer takes the digit
+#: for part of a name and walks past it, and its pass for names knows only A to Z. One review of
+#: degradation models numbers its constants β1 to β10, and that was all but one of its sixteen
+#: ``NUM-02`` errors.
+_GREEK_INDEX = re.compile(rf"([{''.join(GREEK)}])(\d+(?:\.\d+)?)")
+
+#: Except after a delta, where the digits are a quantity: "Δ5 mV" is five millivolts.
+_DELTAS = "Δ∆"
 
 #: Written-only abbreviations. Expanded rather than dropped, because they do carry meaning.
 ABBREVIATIONS = {
@@ -78,7 +90,12 @@ ABBREVIATIONS = {
     r"\bi\.\s?e\.(?=\s|,|$)": "that is",
     r"\bcf\.(?=\s|,|$)": "compare",
     r"\bvs\.?(?=\s|,|$)": "versus",
-    r"\betc\.(?=\s|,|$)": "and so on",
+    # The stop does two jobs when "etc." ends the sentence, and the next sentence needs it back:
+    # "corrosion, etc. They are not" was spoken "and so on They are not".
+    r"\betc\.(?=\s+(?-i:[A-Z])|\s*$)": "and so on.",
+    # Closing a bracket leaves a second stop, "adjectives, etc..", and the abbreviation was then
+    # followed by neither a space nor a comma. The build failed on SENT-04.
+    r"\betc\.(?=[\s.,;:!?)]|$)": "and so on",
     r"\bapprox\.(?=\s|,|$)": "approximately",
     r"\bca\.(?=\s\d)": "about",
     r"\bFig(?:s)?\.(?=\s)": "Figure",
@@ -93,6 +110,10 @@ ABBREVIATIONS = {
     # superscript-marker stripping so that "Heimes et al.24" becomes "Heimes and colleagues24"
     # in time for the lower-case-letter guard to recognise the marker.
 }
+
+#: "etc." in the middle of a sentence. Tidying up after citations capitalises whatever follows a
+#: full stop and drops a comma that does, so "etc., were left out" became "etc. Were left out".
+_ETC_MID_SENTENCE = re.compile(r"\betc\.(?=\s*[,;:)]|\s+[a-z])")
 
 #: A surviving math placeholder (see mimem.clean.extraction). The symbol is not recoverable,
 #: so it is named rather than invented: "a quantity" is true, "x" would be a guess.
@@ -157,8 +178,27 @@ def normalize(text: str) -> str:
     return drop_private_use(repair_diacritics(unicodedata.normalize("NFKC", text)))
 
 
+def expand_mid_sentence_etc(text: str) -> str:
+    """Say the "etc." whose stop ends nothing, before anything reads it as ending a sentence."""
+    return _ETC_MID_SENTENCE.sub("and so on", text)
+
+
+def _greek_index(match: re.Match[str]) -> str:
+    from mimem.verbalize.numbers import digits_to_words, number_to_words
+
+    letter, index = match.groups()
+    if letter in _DELTAS:
+        return f" {letter} {index}"
+    # "θ002" names a crystal plane, and its zeros are part of the name.
+    named = index.isdigit() and index.startswith("0")
+    words = digits_to_words(index) if named else number_to_words(index)
+    # In words already, so that "β1 m" cannot become "beta one metre".
+    return f" {GREEK[letter]} {words} "
+
+
 def verbalize_indices(text: str) -> str:
     """Rule SYM-01: say a subscript, do not drop its marker and strand the index."""
+    text = _GREEK_INDEX.sub(_greek_index, text)
     return SUB_SUPER_RE.sub(
         lambda m: f"{m.group(1)} {'sub' if m.group(2) == '_' else 'to the power'} {m.group(3)}",
         text,

@@ -23,7 +23,7 @@ import re
 from decimal import Decimal
 
 from mimem.config import NumericFidelity
-from mimem.verbalize.units import UNIT_TOKEN, spoken_unit
+from mimem.verbalize.units import UNIT_TOKEN, spoken_root, spoken_unit
 
 ONES = [
     "zero",
@@ -83,6 +83,28 @@ _MINUS = "-−–—"
 
 #: A number immediately before a unit token, meaning the unit belongs to it.
 _NUMBER_BEFORE = re.compile(r"\d[\d,.]*\s*$")
+
+#: A number and the units after it, for finding one raised to a fraction: "0 m C-0.5 s-0.5".
+_UNIT_CHAIN = re.compile(
+    r"(?<![\w.])(\d[\d,.]*)((?:\s+[A-Za-zΩµμÅ]{1,4}(?:[-−]\d(?:\.\d+)?)?(?![\w.]))+)"
+)
+
+
+def _fractional_units(match: re.Match[str]) -> str:
+    """Say the units raised to a fraction, and leave the rest for the passes below.
+
+    The unit pattern knows whole exponents, so it read "s-0" and left ".5" in the audio. Only
+    after a number and other units, because "sample S-0.5" is a name.
+    """
+    out = match.group(1)
+    tokens = re.findall(r"\s+\S+", match.group(2))
+    for i, token in enumerate(tokens):
+        stem, _, power = token.strip().replace("−", "-").partition("-")
+        root = spoken_root(stem)
+        if root is None:
+            return out + "".join(tokens[i:])
+        out += f" per {root} to the power {number_to_words(power)}" if "." in power else token
+    return out
 
 
 def _under_thousand(n: int) -> str:
@@ -315,6 +337,11 @@ class NumberVerbalizer:
         if kind == "designation":
             token = m["token"]
             unit = spoken_unit(token)
+            before, after = m.string[: m.start()].rstrip(), m.string[m.end() :].lstrip()
+            if token in {"m2", "m3"} and before.endswith(",") and after.startswith(","):
+                # One of a list of names, "the parameters β6, m2, and so on", not an area. With
+                # a comma on both sides, because a table's "BET, m2 g" is one.
+                unit = None
             if unit is not None:
                 # "5 cm2" -- leave it for the plain pass, which attaches it to its number.
                 # "mAh cm2" with nothing in front is a table fragment: no number is coming, so
@@ -328,6 +355,7 @@ class NumberVerbalizer:
         return _attach_unit(m["v"], m.group("u4"), words)
 
     def __call__(self, text: str) -> str:
+        text = _UNIT_CHAIN.sub(_fractional_units, text)
         for pattern, kind in self._passes:
             text = pattern.sub(lambda m, k=kind: self._handle(k, m), text)  # type: ignore[misc]
         return text

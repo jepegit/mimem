@@ -280,5 +280,11 @@ def spoken_unit(symbol: str, *, plural: bool = True) -> str | None:
     return spoken
 
 
+def spoken_root(symbol: str) -> str | None:
+    """One unit on its own, singular, including the letters that are ambiguous when bare."""
+    entry = _lookup(symbol)
+    return entry[0] if entry else None
+
+
 def is_unit(symbol: str) -> bool:
     return spoken_unit(symbol) is not None

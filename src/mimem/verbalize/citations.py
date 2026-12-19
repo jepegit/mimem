@@ -103,6 +103,16 @@ SUBJECT_REFERENCE = re.compile(
     re.IGNORECASE,
 )
 
+#: "In the next section, we will discuss..." A section has no page to turn to in audio, and
+#: STR-08 fails the build for saying so. The same words :func:`_as_subject` uses for a numbered
+#: section, and for the same reason: they claim no direction. Rewritten rather than deleted,
+#: because "as discussed in the previous section" leaves nothing to stand on without it.
+NEIGHBOUR_SECTION = re.compile(
+    r"\bin\s+the\s+(?:previous|preceding|following|next)\s+(?:chapter|section)s?\b"
+    r"(?:\s+of\s+th(?:e|is)\s+(?:paper|article|review|work|study|thesis))?",
+    re.IGNORECASE,
+)
+
 _ET_AL = re.compile(r"\bet\s+al\.?", re.IGNORECASE)
 
 
@@ -323,6 +333,9 @@ def verbalize_citations(
         text = SUBJECT_REFERENCE.sub(_as_subject, text)
         text = CROSS_REFERENCE.sub("", text)
         text = BARE_CROSS_REFERENCE.sub("", text)
+        text = NEIGHBOUR_SECTION.sub(
+            lambda m: ("E" if m.group(0)[0] == "I" else "e") + "lsewhere in the paper", text
+        )
 
     # Tidy the punctuation the removals left behind: " ." and doubled spaces and "( )".
     text = re.sub(r"\(\s*\)", "", text)

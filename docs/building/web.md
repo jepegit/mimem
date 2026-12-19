@@ -27,6 +27,7 @@ public function the CLI also calls:
 | AI on | `mimem.llm.providers.make_live_client("claude-code")`, wrapped in `Cached` | `mimem build --llm` |
 | AI status | `mimem.llm.claude_code.status()` | `mimem doctor` |
 | Settings page | `mimem.llm.reach.survey()` | `mimem doctor` |
+| Find papers | `mimem.literature.search`, `unpaywall_pdf`, `download_pdf` | nothing yet; it touches no stage |
 
 `tests/unit/test_web_boundary.py` enforces it. It parses every module under `src/mimem/web/` and
 fails if one imports a `mimem` module that is not on its `ALLOWED` list — so a page that reached
@@ -75,7 +76,10 @@ mimem-data/
 ```
 
 Nothing lives only in memory. Point a second app at the same directory and it sees everything
-(check 9).
+(check 9). The one exception is the **Find papers** results: the app remembers the last 1000 it
+showed, so **Build this** can post a token rather than a URL. A URL in the form would let any page
+that can post to the app make it fetch an address of that page's choosing. After a restart an old
+token answers "Search again", and nothing is lost but the search.
 
 ## Jobs and progress
 

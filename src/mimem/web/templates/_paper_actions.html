@@ -1,0 +1,19 @@
+<div class="paper-actions" id="actions-{{ token }}">
+  {% if error %}<p class="diag-error" role="alert">{{ error }}</p>{% endif %}
+  {% if paper.pdf_url %}
+  <form action="/search/build" method="post" class="inline">
+    <input type="hidden" name="token" value="{{ token }}">
+    <button type="submit">Build this</button>
+    <a href="{{ paper.pdf_url }}" rel="noopener noreferrer" target="_blank">Open the free PDF</a>
+  </form>
+  <p class="hint">Builds with the study profile, AI off and the default voice. For other choices, save the PDF and upload it.</p>
+  {% else %}
+  <p class="hint">No free copy found.{% if paper.link %} <a href="{{ paper.link }}" rel="noopener noreferrer" target="_blank">Publisher page</a>: if you have access, save the PDF there and <a href="/">upload it</a>.{% endif %}</p>
+  {% if unpaywall and paper.doi %}
+  <form action="/search/unpaywall" method="post" hx-post="/search/unpaywall" hx-target="#actions-{{ token }}" hx-swap="outerHTML">
+    <input type="hidden" name="token" value="{{ token }}">
+    <button type="submit" class="secondary">Ask Unpaywall for a free copy</button>
+  </form>
+  {% endif %}
+  {% endif %}
+</div>

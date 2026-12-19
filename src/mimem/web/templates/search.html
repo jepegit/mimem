@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Find papers{% endblock %}
+{% block main %}
+<h1>Find papers</h1>
+<p>Search free scholarly indexes. A paper with a legal open-access PDF can go straight into a
+build. For any other paper you get a link to the publisher: if you have access, save the PDF there
+and <a href="/">upload it</a>.</p>
+
+<form action="/search" method="get" role="search">
+  <label for="q">Title, topic, author or DOI</label>
+  <input id="q" name="q" type="text" value="{{ query }}" required>
+  <fieldset>
+    <legend>Indexes</legend>
+    {% for key, name in sources.items() %}
+    <div class="choice">
+      <input type="checkbox" id="source-{{ key }}" name="source" value="{{ key }}" {% if key in chosen %}checked{% endif %}>
+      <label for="source-{{ key }}">{{ name }}</label>
+    </div>
+    {% endfor %}
+  </fieldset>
+  <button type="submit">Search</button>
+</form>
+<p class="hint">Your search words go to the indexes you tick. No email or account is sent.
+{% if unpaywall %}Unpaywall is asked with the contact email you set.{% else %}To also ask
+Unpaywall for free copies, set <code>{{ contact_env }}</code> to your email and restart the app.{% endif %}</p>
+
+{% if result %}
+{% for source, reason in result.failures.items() %}
+<div class="banner error" role="alert"><strong>{{ sources[source] }} did not answer</strong>, so its results are missing: {{ reason }}</div>
+{% endfor %}
+<h2>{{ results | length }} result{{ '' if results | length == 1 else 's' }} for “{{ result.query }}”</h2>
+<ol class="papers">
+  {% for token, paper in results %}
+  <li class="card paper">
+    <h3>{% if paper.link %}<a href="{{ paper.link }}" rel="noopener noreferrer" target="_blank">{{ paper.title }}</a>{% else %}{{ paper.title }}{% endif %}</h3>
+    <p class="meta">
+      {% if paper.authors %}{{ paper.authors[:3] | join(', ') }}{% if paper.authors | length > 3 %} et al.{% endif %}{% endif %}
+      {% if paper.year %} · {{ paper.year }}{% endif %}
+      {% if paper.venue %} · {{ paper.venue }}{% endif %}
+      · {% if paper.citations is none %}citations not counted{% else %}{{ paper.citations }} citation{{ '' if paper.citations == 1 else 's' }}{% endif %}
+      · found in {% for s in paper.found_in %}{{ sources[s] }}{{ ', ' if not loop.last }}{% endfor %}
+    </p>
+    {% if paper.abstract %}
+    <details><summary>Abstract</summary><p>{{ paper.abstract }}</p></details>
+    {% else %}
+    <p class="hint">No abstract in the index.</p>
+    {% endif %}
+    {% include "_paper_actions.html" %}
+  </li>
+  {% endfor %}
+</ol>
+{% if not results and not result.failures %}<p>Nothing found. Try fewer or different words.</p>{% endif %}
+{% endif %}
+{% endblock %}

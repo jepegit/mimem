@@ -9,7 +9,10 @@ from __future__ import annotations
 
 import contextlib
 import io
+import sqlite3
 import sys
+import time
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated
 
@@ -49,6 +52,18 @@ from mimem.llm.cost import BudgetExceededError
 from mimem.llm.providers import PROVIDERS
 from mimem.pipeline import build_all
 from mimem.plan import plan as run_plan
+from mimem.quiz import (
+    Attempt,
+    Grade,
+    QuizError,
+    RecallLog,
+    StopQuiz,
+    default_db_path,
+    describe_delay,
+    load_programme,
+    parse_heard,
+    run_quiz,
+)
 from mimem.recap import write_recap
 from mimem.render import narrate as run_narrate
 from mimem.render import render as run_render
@@ -846,6 +861,127 @@ def recap(
             _fail(str(exc))
             return
         _report_spoken(spoken)
+
+
+_GRADE_KEYS = {"r": Grade.RIGHT, "p": Grade.PARTIAL, "w": Grade.WRONG}
+
+
+def _ask_in_terminal(card: dict[str, object], number: int, total: int) -> Attempt | None:
+    """One card: question, your answer, the reference answer, your grade."""
+    from rich.markup import escape
+
+    console.print(f"\n[bold]{number}/{total}[/]  [dim]{escape(str(card.get('subject') or ''))}[/]")
+    console.print(escape(str(card["prompt"])))
+    started = time.monotonic()
+    response = typer.prompt("your answer (Enter to reveal)", default="", show_default=False)
+    seconds = time.monotonic() - started
+    console.print(f"[green]answer:[/] {escape(str(card.get('answer') or ''))}")
+    while True:
+        key = (
+            typer.prompt(
+                "[r]ight, [p]artly, [w]rong, [s]kip, [q]uit", default="", show_default=False
+            )
+            .strip()
+            .lower()[:1]
+        )
+        if key in _GRADE_KEYS:
+            return Attempt(response=response, response_seconds=seconds, grade=_GRADE_KEYS[key])
+        if key == "s":
+            return None
+        if key == "q":
+            raise StopQuiz
+
+
+def _print_recall_summary(log: RecallLog) -> None:
+    rows = log.summary()
+    if not rows:
+        console.print(f"no answers recorded yet in {log.path}")
+        return
+    table = Table("paper", "profile", "since heard", "answers", "right", "partly")
+    for row in rows:
+        table.add_row(
+            str(row["doc_id"]),
+            str(row["profile"] or ""),
+            str(row["delay"]),
+            str(row["answers"]),
+            f"{row['right_count'] / row['answers']:.0%}",
+            f"{row['partial_count'] / row['answers']:.0%}",
+        )
+    console.print(table)
+    console.print(f"[dim]{log.path}[/]")
+
+
+@app.command()
+def quiz(
+    programme: Annotated[
+        Path | None,
+        typer.Argument(help="a build directory, as `mimem build` left it"),
+    ] = None,
+    heard: Annotated[
+        str | None,
+        typer.Option(
+            "--heard",
+            help="when you listened: now, 30m, 3h, 1d, 2w or a date; remembered for next time",
+        ),
+    ] = None,
+    count: Annotated[
+        int | None, typer.Option("--count", "-n", min=1, help="ask only the first N cards")
+    ] = None,
+    db: Annotated[
+        Path | None,
+        typer.Option("--db", help="the recall log (default $MIMEM_WORKSPACE/recall.sqlite)"),
+    ] = None,
+    summary: Annotated[
+        bool, typer.Option("--summary", help="show recall by paper and delay, and ask nothing")
+    ] = False,
+) -> None:
+    """Ask yourself a programme's cards after listening, and log how you did.
+
+    Type your answer (or just press Enter), see the reference answer, and grade yourself. Every
+    graded answer goes into a local SQLite file with the time since you listened, so that over
+    many papers you can see your own recall a day and a week later. Nothing is scheduled yet.
+    """
+    log_path = db or default_db_path()
+    try:
+        log = RecallLog(log_path)
+    except (QuizError, sqlite3.Error) as exc:
+        _fail(f"cannot open the recall log {log_path}: {exc}")
+        return
+    with log:
+        if summary:
+            _print_recall_summary(log)
+            return
+        if programme is None:
+            _fail("give a build directory to quiz on, or --summary")
+            return
+        try:
+            loaded = load_programme(programme)
+            heard_at = parse_heard(heard, datetime.now(UTC)) if heard else None
+        except QuizError as exc:
+            _fail(str(exc))
+            return
+
+        console.print(f"[bold]{loaded.title}[/]  {len(loaded.cards)} cards")
+        result = run_quiz(loaded, log, _ask_in_terminal, heard_at=heard_at, count=count)
+
+    console.print()
+    if result.heard_at is None:
+        # A missing delay must not read as a quiz straight after listening.
+        console.print(
+            "[yellow]delay unknown:[/] no listen recorded for this paper, so these answers are "
+            "logged without the time since listening. Next time pass --heard (e.g. --heard 1d)."
+        )
+    elif result.answers and result.answers[0].seconds_since_heard is not None:
+        delay = describe_delay(result.answers[0].seconds_since_heard)
+        console.print(f"heard {delay} before this quiz")
+    graded = len(result.answers)
+    console.print(
+        f"{result.count(Grade.RIGHT)} right, {result.count(Grade.PARTIAL)} partly, "
+        f"{result.count(Grade.WRONG)} wrong of {graded} graded"
+        + (f", {result.skipped} skipped" if result.skipped else "")
+        + (" (stopped early)" if result.stopped_early else "")
+    )
+    console.print(f"[dim]logged to {log_path}[/]")
 
 
 @app.command("rules")

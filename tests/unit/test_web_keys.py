@@ -20,7 +20,17 @@ from mimem.speak import EngineError, SilentEngine, Voice
 from mimem.web import WebSettings, create_app, jobs
 from mimem.web import app as web_app
 from mimem.web import settings as web_settings
-from mimem.web.keys import CLAUDE, ELEVENLABS, KEYS_FILE, KeyRefusedError, KeyStore, tidy
+from mimem.web.keys import (
+    CLAUDE,
+    CONTACT_EMAIL,
+    ELEVENLABS,
+    KEYS_FILE,
+    OPENALEX,
+    SEMANTIC_SCHOLAR,
+    KeyRefusedError,
+    KeyStore,
+    tidy,
+)
 
 TOKEN = "sk-ant-oat01-made-up-for-a-test-WXYZ"
 ELEVEN = "sk_made_up_for_a_test_0123456789"
@@ -68,6 +78,12 @@ def test_a_token_copied_with_its_line_break_is_mended() -> None:
         (CLAUDE, "nøkkel-som-ikke-er-en-nøkkel", "look like a key"),
         (CLAUDE, "sk-ant-api03-made-up-for-a-test", "billed per use"),
         (ELEVENLABS, TOKEN, "Claude key"),
+        (SEMANTIC_SCHOLAR, TOKEN, "Semantic Scholar API key"),
+        (OPENALEX, "too-short", "look like a key"),
+        (CONTACT_EMAIL, " ", "Type your email"),
+        (CONTACT_EMAIL, "me at example.org", "email address"),
+        (CONTACT_EMAIL, "me@localhost", "email address"),
+        (CONTACT_EMAIL, "a@b@example.org", "email address"),
     ],
 )
 def test_what_cannot_be_the_key_is_refused(name: str, pasted: str, why: str) -> None:
@@ -91,6 +107,31 @@ def test_the_value_never_comes_back(tmp_path: Path) -> None:
     assert json.loads((tmp_path / KEYS_FILE).read_text(encoding="utf-8")) == {CLAUDE: TOKEN}
     app.post(f"/settings/keys/{CLAUDE}/remove")
     assert "WXYZ" not in app.get("/settings").text
+
+
+def test_the_find_papers_settings_are_accepted() -> None:
+    assert tidy(CONTACT_EMAIL, " me@example.org\n") == "me@example.org"
+    assert tidy(OPENALEX, "openalex-made-up1") == "openalex-made-up1", "16 characters will do"
+    assert tidy(SEMANTIC_SCHOLAR, ELEVEN) == ELEVEN
+
+
+def test_the_contact_email_is_shown_whole_and_keys_are_not(tmp_path: Path) -> None:
+    app = client(tmp_path)
+    page = app.get("/settings").text
+    assert "For Find papers" in page and 'type="email"' in page
+    _save(app, CONTACT_EMAIL, "me@example.org")
+    _save(app, SEMANTIC_SCHOLAR, ELEVEN)
+    page = app.get("/settings").text
+    assert "Saved here</strong>: <code>me@example.org</code>" in page
+    assert ELEVEN not in page and "ending in <code>6789</code>" in page
+    # The search page reports an index that refuses a key, so these have no Test button.
+    assert f'formaction="/settings/keys/{CONTACT_EMAIL}/test"' not in page
+    assert f'formaction="/settings/keys/{SEMANTIC_SCHOLAR}/test"' not in page
+    assert app.post(f"/settings/keys/{SEMANTIC_SCHOLAR}/test").status_code == 404
+    assert json.loads((tmp_path / KEYS_FILE).read_text(encoding="utf-8")) == {
+        CONTACT_EMAIL: "me@example.org",
+        SEMANTIC_SCHOLAR: ELEVEN,
+    }
 
 
 def test_another_website_cannot_change_or_test_a_key(tmp_path: Path) -> None:

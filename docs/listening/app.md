@@ -65,9 +65,11 @@ Choosing one sends the script's text to ElevenLabs and spends credits. An hour o
 A key you save in **Settings** takes effect at once and stays after a restart or a rebuild. It is
 in `keys.json` in the data directory (the `mimem-data` volume in Docker), as plain text that only
 the app's own account can read on Linux and macOS. On Windows without Docker, the file has the
-folder's usual permissions. The page shows only a key's last four characters.
+folder's usual permissions. The page shows only a key's last four characters. The contact email
+for **Find papers** is kept in the same file and shown in full, since it is not a secret.
 
-You can also set `CLAUDE_CODE_OAUTH_TOKEN` and `ELEVENLABS_API_KEY` in a `.env` file: copy
+You can also set `CLAUDE_CODE_OAUTH_TOKEN`, `ELEVENLABS_API_KEY` and the **Find papers**
+settings below in a `.env` file: copy
 `.env.example` to `.env`, fill it in, and run `docker compose up -d`. If a key is in both places,
 the app uses the one from **Settings**. Commands you run yourself, such as `mimem build`, read only
 the environment and `.env`.
@@ -117,8 +119,8 @@ so they are still there after you stop and restart the app.
 | `MIMEM_PIPER_VOICE` | Path to a Piper voice (`.onnx`). Other voices in the same folder are offered on the upload page too. | none |
 | `ELEVENLABS_API_KEY` | Offers the voices on your ElevenLabs account. You can save it in **Settings** instead. | none |
 | `MIMEM_ELEVENLABS_MODEL` | The ElevenLabs model that reads | `eleven_flash_v2_5` |
-| `MIMEM_CONTACT_EMAIL` | Lets **Find papers** ask Unpaywall for free copies, and is sent to OpenAlex as its polite-pool `mailto`. Never sent unless you set it. | none |
-| `OPENALEX_API_KEY`, `SEMANTIC_SCHOLAR_API_KEY` | Higher rate limits for **Find papers**. Searching works without them. | none |
+| `MIMEM_CONTACT_EMAIL` | Lets **Find papers** ask Unpaywall for free copies, and is sent to OpenAlex as its polite-pool `mailto`. Never sent unless you set it. You can save it in **Settings** instead. | none |
+| `OPENALEX_API_KEY`, `SEMANTIC_SCHOLAR_API_KEY` | Higher limits for **Find papers**. OpenAlex allows only a small daily amount without a key. You can save both in **Settings** instead. | none |
 
 For example, on macOS or Linux:
 
@@ -191,7 +193,8 @@ with the upload page's defaults (study profile, AI off, the default voice). For 
 open the free PDF, save it and upload it. A paper with no free copy gets a link to the publisher:
 if you have access there, save the PDF and upload it. mimem fetches only the links the indexes
 list as open access, never a publisher page, and refuses a link that gives a web page instead of a
-PDF rather than looking for a download button on it. With `MIMEM_CONTACT_EMAIL` set, a paywalled
+PDF rather than looking for a download button on it. With a contact email set (in **Settings**, or
+as `MIMEM_CONTACT_EMAIL`), a paywalled
 paper also gets **Ask Unpaywall for a free copy**, which finds legal copies the indexes missed,
 such as an author's repository version.
 

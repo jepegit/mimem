@@ -8,7 +8,9 @@ keys unattended, so encrypting them would mean keeping the password beside them.
 edited last month must not beat what somebody just typed in their shell. Here, the page is what
 somebody just typed, and saving a key that then did nothing would be the afternoon nobody enjoys.
 
-**A value never goes back to the browser.** The page gets :attr:`KeyState.ending` and no more.
+**A key never goes back to the browser.** The page gets :attr:`KeyState.ending` and no more.
+The contact email for Find papers is kept the same way but is no secret, so the page shows it
+whole, where a typo can be seen.
 """
 
 from __future__ import annotations
@@ -16,16 +18,22 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import tempfile
 import threading
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
+from mimem.literature import CONTACT_EMAIL_ENV, OPENALEX_KEY_ENV, SEMANTIC_SCHOLAR_KEY_ENV
+
 log = logging.getLogger("mimem.web")
 
 CLAUDE = "CLAUDE_CODE_OAUTH_TOKEN"
 ELEVENLABS = "ELEVENLABS_API_KEY"
+OPENALEX = OPENALEX_KEY_ENV
+SEMANTIC_SCHOLAR = SEMANTIC_SCHOLAR_KEY_ENV
+CONTACT_EMAIL = CONTACT_EMAIL_ENV
 
 #: The file in the data directory.
 KEYS_FILE = "keys.json"
@@ -33,6 +41,11 @@ KEYS_FILE = "keys.json"
 #: Shorter is a slip of the clipboard, and its last four characters would be too much of it.
 MIN_LENGTH = 20
 MAX_LENGTH = 1000
+
+#: Enough to catch a slip, not a full check: the address is only ever passed on to Unpaywall
+#: and OpenAlex, and a wrong one shows as Unpaywall refusing it.
+_EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
+MAX_EMAIL_LENGTH = 254
 
 
 class KeyRefusedError(ValueError):
@@ -46,12 +59,42 @@ class KeyKind:
     name: str
     label: str
     does: str
+    #: A secret is shown only by its last four characters. The contact email is not one.
+    secret: bool = True
+    #: Whether the settings page has a Test button for it.
+    testable: bool = True
+    #: Shorter is refused. OpenAlex does not say how long its keys are, so it is trusted more.
+    min_length: int = MIN_LENGTH
 
 
 KINDS = (
     KeyKind(CLAUDE, "Claude token", "Turns AI on, using your Claude subscription."),
     KeyKind(ELEVENLABS, "ElevenLabs API key", "Adds the voices on your ElevenLabs account."),
+    # Find papers. Searching works without these, and the search page reports an index that
+    # refuses a key, so they have no Test button of their own.
+    KeyKind(
+        OPENALEX,
+        "OpenAlex API key",
+        "Lets Find papers search OpenAlex beyond its small daily allowance without a key.",
+        testable=False,
+        min_length=16,
+    ),
+    KeyKind(
+        SEMANTIC_SCHOLAR,
+        "Semantic Scholar API key",
+        "Gives Find papers a higher rate limit with Semantic Scholar.",
+        testable=False,
+    ),
+    KeyKind(
+        CONTACT_EMAIL,
+        "Contact email",
+        "Lets Find papers ask Unpaywall for free copies of paywalled papers. It is also sent to "
+        "OpenAlex as a contact address. It is sent nowhere else.",
+        secret=False,
+        testable=False,
+    ),
 )
+KINDS_BY_NAME = {kind.name: kind for kind in KINDS}
 
 
 @dataclass(frozen=True)
@@ -60,6 +103,8 @@ class KeyState:
     #: ``saved`` (on the settings page), ``environment`` or ``none``.
     source: str
     ending: str = ""
+    #: The whole value, only for a kind that is not a secret.
+    shown: str = ""
     #: Whether the environment has one too, which is what removing the saved one goes back to.
     in_environment: bool = False
 
@@ -69,17 +114,25 @@ def tidy(name: str, pasted: str) -> str:
     # All white space, not just the ends: `claude setup-token` prints a token longer than a
     # terminal line, and copying it brings the line break along.
     value = "".join(pasted.split())
+    if name == CONTACT_EMAIL:
+        if not value:
+            raise KeyRefusedError("Type your email first.")
+        if len(value) > MAX_EMAIL_LENGTH or not _EMAIL.fullmatch(value):
+            raise KeyRefusedError("That does not look like an email address.")
+        return value
     if not value:
         raise KeyRefusedError("Paste a key first.")
-    if not MIN_LENGTH <= len(value) <= MAX_LENGTH or not (value.isascii() and value.isprintable()):
+    shortest = KINDS_BY_NAME[name].min_length if name in KINDS_BY_NAME else MIN_LENGTH
+    if not shortest <= len(value) <= MAX_LENGTH or not (value.isascii() and value.isprintable()):
         raise KeyRefusedError("That does not look like a key. Copy it again, and only the key.")
     if name == CLAUDE and value.startswith("sk-ant-api"):
         raise KeyRefusedError(
             "That is an Anthropic API key, which is billed per use. The app uses a subscription "
             "token instead: run `claude setup-token` and paste what it prints."
         )
-    if name == ELEVENLABS and value.startswith("sk-ant-"):
-        raise KeyRefusedError("That is a Claude key. This box is for an ElevenLabs key.")
+    if name != CLAUDE and value.startswith("sk-ant-"):
+        label = KINDS_BY_NAME[name].label if name in KINDS_BY_NAME else "another key"
+        raise KeyRefusedError(f"That is a Claude key. This box is for the {label}.")
     return value
 
 
@@ -105,8 +158,11 @@ class KeyStore:
             outside = self._environ.get(kind.name) or ""
             value = saved.get(kind.name) or outside
             source = "saved" if kind.name in saved else "environment" if outside else "none"
-            ending = value[-4:] if len(value) >= MIN_LENGTH else ""
-            out.append(KeyState(kind, source, ending, bool(outside)))
+            if kind.secret:
+                ending = value[-4:] if len(value) >= kind.min_length else ""
+                out.append(KeyState(kind, source, ending, "", bool(outside)))
+            else:
+                out.append(KeyState(kind, source, "", value, bool(outside)))
         return out
 
     def save(self, name: str, value: str) -> None:

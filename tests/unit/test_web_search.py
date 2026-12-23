@@ -13,7 +13,7 @@ pytest.importorskip("fastapi")
 
 from web_support import PAPER, client
 
-from mimem.literature import SearchConfig
+from mimem.web.keys import CONTACT_EMAIL
 
 OPEN = {
     "display_name": "An open paper",
@@ -127,11 +127,9 @@ def test_unpaywall_is_offered_only_with_an_email_and_fills_in_the_pdf(tmp_path: 
     without = client(tmp_path / "a", literature_fetch=fetch)
     assert "Ask Unpaywall" not in without.get("/search", params={"q": "x"}).text
 
-    app = client(
-        tmp_path / "b",
-        literature_fetch=fetch,
-        search_config=SearchConfig(contact_email="me@example.org"),
-    )
+    app = client(tmp_path / "b", literature_fetch=fetch)
+    saved = app.post(f"/settings/keys/{CONTACT_EMAIL}", data={"value": "me@example.org"})
+    assert saved.status_code == 200, "saved, and back on the settings page"
     page = app.get("/search", params={"q": "x", "source": "openalex"}).text
     assert "Ask Unpaywall" in page
     fragment = app.post(
@@ -141,3 +139,25 @@ def test_unpaywall_is_offered_only_with_an_email_and_fills_in_the_pdf(tmp_path: 
     ).text
     assert "Build this" in fragment and "<html" not in fragment
     assert any("email=me%40example.org" in u for u in fetch.asked)  # type: ignore[attr-defined]
+
+
+def test_keys_saved_in_settings_reach_the_indexes_without_a_restart(tmp_path: Path) -> None:
+    sent: list[tuple[str, dict[str, str]]] = []
+
+    def fetch(url: str, headers: Mapping[str, str]) -> bytes:
+        sent.append((url, dict(headers)))
+        return json.dumps({"results": [], "data": []}).encode()
+
+    app = client(tmp_path, literature_fetch=fetch)
+    s2_key = "made-up-semantic-scholar-key-0123456789"
+    for name, value in (
+        ("OPENALEX_API_KEY", "made-up-openalex-1"),
+        ("SEMANTIC_SCHOLAR_API_KEY", s2_key),
+    ):
+        assert app.post(f"/settings/keys/{name}", data={"value": value}).status_code == 200
+    app.get("/search", params={"q": "x", "source": ["openalex", "semantic-scholar"]})
+    openalex_url = next(u for u, _ in sent if "openalex" in u)
+    assert "api_key=made-up-openalex-1" in openalex_url
+    assert "mailto" not in openalex_url, "no email is sent unless one is set"
+    s2_headers = next(h for u, h in sent if "semanticscholar" in u)
+    assert s2_headers.get("x-api-key") == s2_key

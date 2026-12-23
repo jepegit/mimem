@@ -14,6 +14,11 @@ services:
       # Optional, from the same .env file. Adds your ElevenLabs voices to the upload page; they
       # spend credits only when you choose one.
       ELEVENLABS_API_KEY: ${ELEVENLABS_API_KEY:-}
+      # Optional, for Find papers, and also on the Settings page: a contact email for Unpaywall
+      # and OpenAlex, and keys that raise OpenAlex's and Semantic Scholar's limits.
+      MIMEM_CONTACT_EMAIL: ${MIMEM_CONTACT_EMAIL:-}
+      OPENALEX_API_KEY: ${OPENALEX_API_KEY:-}
+      SEMANTIC_SCHOLAR_API_KEY: ${SEMANTIC_SCHOLAR_API_KEY:-}
       MIMEM_ELEVENLABS_MODEL: ${MIMEM_ELEVENLABS_MODEL:-}
     volumes:
       # Programmes, the review log, the model-answer cache and any keys saved in the app. Survives `docker compose down`.

@@ -1,30 +1,40 @@
 <section id="keys" aria-labelledby="keys-h" aria-live="polite">
 <h2 id="keys-h">Keys</h2>
-<p>Both are optional. A key takes effect as soon as you save it. It is kept on this machine, with your programmes. After that, only its last four characters are shown.</p>
+<p>All are optional. A key takes effect as soon as you save it. It is kept on this machine, with your programmes. After that, only its last four characters are shown. The contact email is shown in full.</p>
 {% for k in keys %}
 {% set name = k.kind.name %}
+{% if name == 'OPENALEX_API_KEY' %}<p class="key-group"><strong>For Find papers</strong></p>{% endif %}
 <form class="key" id="key-{{ name }}" action="/settings/keys/{{ name }}" method="post">
   <h3>{{ k.kind.label }}</h3>
   <p>{{ k.kind.does }}</p>
-  <p class="key-state">{% if k.source == 'none' %}Not set.{% else %}<strong>{{ "Saved here" if k.source == 'saved' else "Set outside the app" }}</strong>{% if k.ending %}, ending in <code>{{ k.ending }}</code>{% endif %}.
-    {% if tested.get(name) %}{% set t = tested[name] %}<span class="key-test {{ 'ok' if t.ok else 'not-ok' }}">{{ "Works" if t.ok else "Does not work" }}: {{ t.detail }}</span>{% else %}Not tested yet.{% endif %}{% endif %}</p>
+  <p class="key-state">{% if k.source == 'none' %}Not set.{% else %}<strong>{{ "Saved here" if k.source == 'saved' else "Set outside the app" }}</strong>{% if k.ending %}, ending in <code>{{ k.ending }}</code>{% elif k.shown %}: <code>{{ k.shown }}</code>{% endif %}.
+    {% if not k.kind.testable %}{% elif tested.get(name) %}{% set t = tested[name] %}<span class="key-test {{ 'ok' if t.ok else 'not-ok' }}">{{ "Works" if t.ok else "Does not work" }}: {{ t.detail }}</span>{% else %}Not tested yet.{% endif %}{% endif %}</p>
   {% if refused.get(name) %}<div class="banner error" role="alert" id="refused-{{ name }}">{{ refused[name] }}</div>{% endif %}
+  {% if k.kind.secret %}
   <label for="value-{{ name }}">{{ "Paste a new one to replace it" if k.source != 'none' else "Paste it here" }}</label>
   <input type="password" id="value-{{ name }}" name="value" autocomplete="off" spellcheck="false" required>
+  {% else %}
+  <label for="value-{{ name }}">{{ "Type a new one to replace it" if k.source != 'none' else "Type it here" }}</label>
+  <input type="email" id="value-{{ name }}" name="value" autocomplete="email" spellcheck="false" required>
+  {% endif %}
   {% if name == 'CLAUDE_CODE_OAUTH_TOKEN' %}
   <p class="hint">On a computer where Claude Code is installed and logged in, run <code>claude setup-token</code> and copy the token it prints.</p>
-  {% else %}
+  {% elif name == 'ELEVENLABS_API_KEY' %}
   <p class="hint">Create one in your ElevenLabs account, with <strong>Text to Speech</strong> and <strong>Voices (read)</strong> allowed. Credits are used only when you choose an ElevenLabs voice.</p>
+  {% elif name == 'OPENALEX_API_KEY' %}
+  <p class="hint">Free. Make an OpenAlex account and copy the key from <a href="https://openalex.org/settings/api" rel="noreferrer" target="_blank">openalex.org/settings/api</a>.</p>
+  {% elif name == 'SEMANTIC_SCHOLAR_API_KEY' %}
+  <p class="hint">Free. Ask for one on <a href="https://www.semanticscholar.org/product/api" rel="noreferrer" target="_blank">the Semantic Scholar API page</a>. Searching works without it, but is often turned away when the service is busy.</p>
   {% endif %}
   <p class="key-buttons">
     <button type="submit">Save</button>
-    {% if k.source != 'none' %}<button type="submit" formnovalidate formaction="/settings/keys/{{ name }}/test" hx-post="/settings/keys/{{ name }}/test" hx-params="none" hx-target="#keys" hx-swap="outerHTML" hx-disabled-elt="this">Test</button>{% endif %}
+    {% if k.source != 'none' and k.kind.testable %}<button type="submit" formnovalidate formaction="/settings/keys/{{ name }}/test" hx-post="/settings/keys/{{ name }}/test" hx-params="none" hx-target="#keys" hx-swap="outerHTML" hx-disabled-elt="this">Test</button>{% endif %}
     {% if k.source == 'saved' %}<button type="submit" formnovalidate formaction="/settings/keys/{{ name }}/remove">Remove</button>{% endif %}
     <span class="htmx-indicator">Testing…</span>
   </p>
   {% if k.source == 'saved' and k.in_environment %}<p class="hint">One is also set outside the app. This one is used instead, until you remove it.</p>{% endif %}
   {% if k.source == 'environment' %}<p class="hint">It comes from a <code>.env</code> file or the environment. Saving one here is used instead.</p>{% endif %}
-  {% if k.source != 'none' %}<p class="hint">{% if name == 'CLAUDE_CODE_OAUTH_TOKEN' %}Testing asks Claude one tiny question, which counts against your plan.{% else %}Testing lists your voices, which is free. It does not check that the key may make speech.{% endif %}</p>{% endif %}
+  {% if k.source != 'none' and k.kind.testable %}<p class="hint">{% if name == 'CLAUDE_CODE_OAUTH_TOKEN' %}Testing asks Claude one tiny question, which counts against your plan.{% else %}Testing lists your voices, which is free. It does not check that the key may make speech.{% endif %}</p>{% endif %}
 </form>
 {% endfor %}
 </section>

@@ -366,6 +366,30 @@ numbers and directions are checked against the paper, as for the [`brief`
 profile](../listening/tuning.md). The result goes in `recap/` inside the programme. `--provider`,
 `--model`, `--base-url`, `--budget`, `--speak`, `--voice` and `--format` work as for `build`.
 
+## `quiz`
+
+```bash
+uv run mimem quiz out/paper --heard 1d
+uv run mimem quiz --summary
+```
+
+Asks you a programme's cards in the terminal after you have listened: type your answer (or just
+press Enter), see the reference answer, then grade yourself `r`ight, `p`artly or `w`rong (`s` skips
+a card, `q` stops and keeps what you answered). This is layer 3 of the evaluation in the plan: over
+many papers, it shows your own recall a day and a week after listening, by profile.
+
+Every graded answer goes into a local SQLite file, `recall.sqlite` in `$MIMEM_WORKSPACE` (default
+`~/mimem`), with the card, your answer, how long you took to answer, your grade, the profile the
+programme was built with, and the time since you listened. Nothing reads the log to schedule
+reviews yet; it keeps what a scheduler will need.
+
+| | |
+|---|---|
+| `--heard` | When you listened: `now`, an age such as `30m`, `3h`, `1d`, `2w`, or a date such as `2026-12-24T08:30` (local time). It is remembered, so a later quiz on the same paper does not need it again. Without it, and with no earlier listen recorded, the delay is logged as unknown, and the command says so. |
+| `--count` / `-n` | Ask only the first N cards. |
+| `--db` | Use another recall log file. |
+| `--summary` | Show the share graded right by paper, profile and time since listening, and ask nothing. |
+
 ## `profiles`
 
 ```bash

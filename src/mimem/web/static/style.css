@@ -44,8 +44,8 @@ label { display: block; margin: 0.5rem 0 0.25rem; }
 .choice { display: flex; gap: 0.5rem; align-items: baseline; }
 .choice label { display: inline; margin: 0.25rem 0; }
 label.disabled { color: var(--muted); }
-input[type="text"], input[type="password"], input[type="number"], select { font: inherit; padding: 0.3rem 0.5rem; max-width: 100%; }
-input[type="text"], input[type="password"] { width: 100%; }
+input[type="text"], input[type="password"], input[type="email"], input[type="number"], select { font: inherit; padding: 0.3rem 0.5rem; max-width: 100%; }
+input[type="text"], input[type="password"], input[type="email"] { width: 100%; }
 .key { border-top: 1px solid var(--line); padding: 0.5rem 0 1rem; }
 .key-test.ok { color: var(--ok); }
 .key-test.not-ok { color: var(--bad); }

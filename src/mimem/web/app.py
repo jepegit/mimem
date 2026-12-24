@@ -40,7 +40,7 @@ from mimem.recap import RECAP_DIR
 from mimem.speak import EngineError
 from mimem.web import results
 from mimem.web.jobs import SPEAK_STAGE, Job, JobOptions, JobRunner, JobStore
-from mimem.web.keys import CLAUDE, KINDS, KeyRefusedError, tidy
+from mimem.web.keys import CLAUDE, KINDS_BY_NAME, KeyRefusedError, tidy
 from mimem.web.settings import ACCEPTED_EXTENSIONS, WebSettings
 from mimem.web.voices import DEFAULT, list_voices
 
@@ -429,10 +429,9 @@ def create_app(settings: WebSettings | None = None) -> FastAPI:
     ) -> HTMLResponse:
         # A plain `def`, so FastAPI runs it in a worker thread: three indexes can take seconds.
         chosen = [s for s in (source or literature.SOURCES) if s in literature.SOURCES]
+        config = settings.search_config
         result = (
-            literature.search(
-                q, chosen, config=settings.search_config, fetch=settings.literature_fetch
-            )
+            literature.search(q, chosen, config=config, fetch=settings.literature_fetch)
             if q.strip()
             else None
         )
@@ -444,8 +443,7 @@ def create_app(settings: WebSettings | None = None) -> FastAPI:
             sources=literature.SOURCE_NAMES,
             result=result,
             results=[(offer(p), p) for p in result.papers] if result else [],
-            unpaywall=settings.search_config.can_ask_unpaywall,
-            contact_env=literature.CONTACT_EMAIL_ENV,
+            unpaywall=config.can_ask_unpaywall,
         )
 
     @app.post("/search/unpaywall", response_class=HTMLResponse)
@@ -531,6 +529,8 @@ def create_app(settings: WebSettings | None = None) -> FastAPI:
     @app.post("/settings/keys/{name}/test", response_model=None)
     def test_key(request: Request, name: str) -> Response:
         _check_key_request(request, name)
+        if not KINDS_BY_NAME[name].testable:
+            raise HTTPException(404, "the app has no test for this one")
         key = settings.keys.get(name)
         if key is None:
             raise HTTPException(409, "there is no key to test")
@@ -559,7 +559,7 @@ def _check_key_request(request: Request, name: str) -> None:
     origin = request.headers.get("origin")
     if origin is not None and urlsplit(origin).netloc != request.headers.get("host"):
         raise HTTPException(403, "keys can only be changed from the app's own settings page")
-    if name not in {kind.name for kind in KINDS}:
+    if name not in KINDS_BY_NAME:
         raise HTTPException(404, "the app does not use a key by that name")
 
 

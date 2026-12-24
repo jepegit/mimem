@@ -20,9 +20,10 @@ and <a href="/">upload it</a>.</p>
   </fieldset>
   <button type="submit">Search</button>
 </form>
-<p class="hint">Your search words go to the indexes you tick. No email or account is sent.
-{% if unpaywall %}Unpaywall is asked with the contact email you set.{% else %}To also ask
-Unpaywall for free copies, set <code>{{ contact_env }}</code> to your email and restart the app.{% endif %}</p>
+<p class="hint">Your search words go to the indexes you tick.
+{% if unpaywall %}OpenAlex and Unpaywall also get the contact email you set.{% else %}No email is sent. To also ask
+Unpaywall for free copies, add your email under <a href="/settings#key-MIMEM_CONTACT_EMAIL">Settings</a>.{% endif %}
+Keys for OpenAlex and Semantic Scholar raise their limits, and are added there too.</p>
 
 {% if result %}
 {% for source, reason in result.failures.items() %}

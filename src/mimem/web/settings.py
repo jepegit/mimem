@@ -90,10 +90,17 @@ class WebSettings:
     #: queue themselves, so a build finishes before the assertion rather than racing it.
     background: bool = True
     elevenlabs_model: str = DEFAULT_ELEVENLABS_MODEL
-    #: The paper search page: optional contact email and keys, and the HTTP call, which tests
-    #: replace so that no search reaches the network.
-    search_config: SearchConfig = field(default_factory=SearchConfig)
+    #: The paper search page's HTTP call, which tests replace so that no search reaches the
+    #: network.
     literature_fetch: Fetch = field(default=http_get)
+
+    @property
+    def search_config(self) -> SearchConfig:
+        """The paper search page's optional email and keys, as saved in Settings or set outside.
+
+        Read on every search, so that saving one on the settings page needs no restart.
+        """
+        return SearchConfig.from_env(self.keys.environ())
 
     @classmethod
     def from_env(
@@ -110,5 +117,4 @@ class WebSettings:
             elevenlabs_voices=lambda: _elevenlabs_voices(keys),
             piper_voice=env.get(PIPER_VOICE_ENV) or None,
             elevenlabs_model=env.get(ELEVENLABS_MODEL_ENV) or DEFAULT_ELEVENLABS_MODEL,
-            search_config=SearchConfig.from_env(env),
         )

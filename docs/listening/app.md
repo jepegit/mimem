@@ -207,10 +207,14 @@ length and lint result.
 few new ones. Answer in your head, reveal the answer, then say whether you had it. A right answer
 pushes the card further out; a wrong one brings it back tomorrow. The top of the page shows your
 totals, accuracy and what is due today. Answers are kept in `reviews.jsonl` in the data
-directory — the same log the [assistant](assistant.md) uses.
+directory, in the same format as the [assistant](assistant.md)'s log. The terminal command
+[`mimem quiz`](../reference/cli.md#quiz) keeps its own log, so answers there do not change what is
+due here.
 
 **Settings** (`/settings`). The same checks as `mimem doctor`: Claude, Piper and ffmpeg, each with
-the exact fix if it is missing, plus the engine, voice and data directory in use.
+the exact fix if it is missing, plus the engine, voice and data directory in use. Under **Keys** you
+can save or remove the Claude token, the ElevenLabs key, and the **Find papers** keys and contact
+email ([where they are kept](#where-keys-are-kept)).
 
 ## Troubleshooting
 

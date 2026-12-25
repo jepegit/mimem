@@ -370,6 +370,7 @@ profile](../listening/tuning.md). The result goes in `recap/` inside the program
 
 ```bash
 uv run mimem quiz out/paper --heard 1d
+uv run mimem quiz out/paper --due
 uv run mimem quiz --summary
 ```
 
@@ -380,13 +381,29 @@ many papers, it shows your own recall a day and a week after listening, by profi
 
 Every graded answer goes into a local SQLite file, `recall.sqlite` in `$MIMEM_WORKSPACE` (default
 `~/mimem`), with the card, your answer, how long you took to answer, your grade, the profile the
-programme was built with, and the time since you listened. Nothing reads the log to schedule
-reviews yet; it keeps what a scheduler will need.
+programme was built with, and the time since you listened.
+
+`--due` asks only the cards that are due for review, longest overdue first, then up to six you have
+never answered. A card comes back a day after its first answer. Each right answer once it is due
+makes the wait 2.5 times longer, a partly right one keeps it as it was, and a wrong one brings it
+back to a day. Being right before a card is due does not make the wait longer.
+
+It counts your answers on the app's Study page and to the assistant too, by reading their
+`reviews.jsonl`, and changes neither log. It looks for that file beside `recall.sqlite` and says if
+there is none. It does not work the other way yet: the Study page and the assistant do not count
+answers given here. The app in Docker keeps its log inside its volume, so copy it out first:
+
+```bash
+docker compose cp mimem:/data/reviews.jsonl reviews.jsonl
+uv run mimem quiz out/paper --due --reviews reviews.jsonl
+```
 
 | | |
 |---|---|
 | `--heard` | When you listened: `now`, an age such as `30m`, `3h`, `1d`, `2w`, or a date such as `2026-12-24T08:30` (local time). It is remembered, so a later quiz on the same paper does not need it again. Without it, and with no earlier listen recorded, the delay is logged as unknown, and the command says so. |
-| `--count` / `-n` | Ask only the first N cards. |
+| `--count` / `-n` | Ask only the first N cards. With `--due`, at most N (default 10). |
+| `--due` | Ask only the cards due for review now, then a few new ones. |
+| `--reviews` | With `--due`: where the Study page's `reviews.jsonl` is, if not beside the recall log. |
 | `--db` | Use another recall log file. |
 | `--summary` | Show the share graded right by paper, profile and time since listening, and ask nothing. |
 

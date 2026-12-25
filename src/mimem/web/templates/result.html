@@ -12,7 +12,7 @@
 <div class="banner error" role="alert" id="failed"><strong>This build failed.</strong> {{ job.error }}</div>
 {% endif %}
 
-{% if not job.provider %}
+{% if not job.provider and (job.has_result or job.status != 'failed') %}
 <div class="banner info" id="ai-off">
   <p><strong>AI was off.</strong> {{ job.ai_off_reason or "" }} The programme is complete, but without Claude’s glosses, concrete images and analogies.
   {% if job.ai_fix %}To turn it on: {{ job.ai_fix }}{% endif %}</p>

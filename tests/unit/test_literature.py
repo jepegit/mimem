@@ -164,6 +164,21 @@ def test_an_index_that_fails_is_reported_and_the_others_still_answer() -> None:
     assert "too many requests" in result.failures[lit.OPENALEX]
 
 
+def test_a_refusal_points_at_what_was_sent_with_the_search() -> None:
+    fetch = Canned({"openalex": http_error(403)})
+    mine = lit.SearchConfig(contact_email="me@example.org")
+    result = lit.search("x", (lit.OPENALEX,), config=mine, fetch=fetch)
+    assert "HTTP 403" in result.failures[lit.OPENALEX]
+    assert "contact email: check Settings" in result.failures[lit.OPENALEX]
+    assert "key" not in result.failures[lit.OPENALEX]
+
+
+def test_a_refusal_with_nothing_saved_does_not_blame_settings() -> None:
+    fetch = Canned({"openalex": http_error(403)})
+    result = lit.search("x", (lit.OPENALEX,), config=lit.SearchConfig(), fetch=fetch)
+    assert "Settings" not in result.failures[lit.OPENALEX]
+
+
 def test_an_html_page_instead_of_json_is_a_failure_not_a_crash() -> None:
     result = lit.search("x", (lit.OPENALEX,), config=CONFIG, fetch=Canned({"openalex": b"<html>"}))
     assert result.failures[lit.OPENALEX] == "the answer was not JSON"

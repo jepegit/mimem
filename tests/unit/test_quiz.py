@@ -234,6 +234,23 @@ def test_quiz_command_asks_reveals_grades_and_logs(tmp_path: Path) -> None:
     assert [tuple(r) for r in rows] == [("my answer", "right"), ("", "partial")]
 
 
+def test_quiz_command_shows_the_written_answer(tmp_path: Path) -> None:
+    programme = _write_programme(tmp_path / "p", n_cards=1)
+    path = programme / "cards.json"
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    payload["cards"][0].update(
+        answer="Here's the answer about drift. It is zero point five.",
+        written_answer="It is 0.5 [3].",
+    )
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    result = runner.invoke(
+        app, ["quiz", str(programme), "--db", str(tmp_path / "r.sqlite")], input="\nr\n"
+    )
+    assert result.exit_code == 0, result.stdout
+    assert "It is 0.5 [3]." in result.stdout
+    assert "zero point five" not in result.stdout
+
+
 def test_quiz_command_warns_when_the_delay_is_unknown(tmp_path: Path) -> None:
     programme = _write_programme(tmp_path / "p", n_cards=1)
     result = runner.invoke(

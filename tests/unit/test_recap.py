@@ -64,6 +64,7 @@ def test_it_asks_before_it_tells(programme: Path) -> None:
     assert prompt.pause_after >= 2.0, "a question with no time to answer is a sentence"
     assert answer.provenance is not None and answer.provenance.generator == "brief"
     assert kept.beats()[1].attrs["point"] == LIMIT.text
+    assert result.script.cards[0].written_answer == QUESTION.text
 
 
 def test_the_programme_it_belongs_to_is_not_touched(programme: Path) -> None:

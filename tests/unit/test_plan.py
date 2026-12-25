@@ -14,16 +14,32 @@ section added" is not something a lint rule can check.
 from __future__ import annotations
 
 from itertools import pairwise
+from pathlib import Path
 
 from mimem.concepts import build as build_registry
 from mimem.config import Listener, Profile
-from mimem.ir import TEACHING_TYPES, BeatType, BlockKind, Card, Document, Script, Section, Segment
+from mimem.ir import (
+    TEACHING_TYPES,
+    BeatType,
+    BlockKind,
+    Card,
+    Document,
+    Script,
+    Section,
+    Segment,
+    Span,
+)
 from mimem.lint import lint_script, script_rules
 from mimem.lint.rules import Severity
+from mimem.pipeline import build_all
 from mimem.plan import plan
+from mimem.plan.beats import BeatFactory, topic_card
 from mimem.plan.budget import enforce
 from mimem.plan.planner import distinct_cards
 from mimem.plan.review import interleave
+from mimem.plan.support import Support
+
+SENSOR = Path(__file__).resolve().parents[1] / "fixtures" / "docs" / "synthetic-sensor-paper.md"
 
 
 def _types(script: Script) -> list[str]:
@@ -136,6 +152,34 @@ def test_an_answer_stands_on_its_own(interphase_script: Script) -> None:
     """Rule RET-04: a listener who missed the question still needs the answer to make sense."""
     for card in interphase_script.cards:
         assert card.answer.startswith("Here's the answer about")
+
+
+def test_a_card_keeps_the_source_sentence_beside_the_spoken_answer(
+    tmp_path: Path, study_profile: Profile
+) -> None:
+    """Rule NUM-06, for cards: digits to read on screen, words to hear."""
+    script = build_all(SENSOR, tmp_path, study_profile).script
+    card = next(c for c in script.cards if "0.0142" in (c.written_answer or ""))
+    assert card.written_answer is not None
+    assert "from 0.0142 %/K to 0.0031 %/K" in card.written_answer
+    assert not card.written_answer.startswith("Here's the answer")
+    assert "zero point zero one" in card.answer
+    assert "0.0142" not in card.answer
+
+
+def test_a_topic_card_keeps_the_source_sentence_too(study_profile: Profile) -> None:
+    """The cards of a section with no concept are built by a different function."""
+    support = Support(
+        concept_id="",
+        spoken="Cells ran five hundred times.",
+        written="Cells ran 500 times.",
+        span=Span(block_id="b_1", char_start=0, char_end=20),
+        section_id="s1",
+        score=1.0,
+    )
+    card = topic_card("Cycling", support, "s1", BeatFactory(study_profile))
+    assert card.written_answer == "Cells ran 500 times."
+    assert card.answer.endswith("Cells ran five hundred times.")
 
 
 def test_segments_stay_within_the_hard_maximum(

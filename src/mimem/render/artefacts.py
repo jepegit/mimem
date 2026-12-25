@@ -24,6 +24,7 @@ seconds" -- which works even on an engine that ignores breaks entirely.
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -362,6 +363,15 @@ def render_cards(script: Script) -> str:
         "cards": [c.model_dump(mode="json") for c in script.cards],
     }
     return json.dumps(payload, indent=2, ensure_ascii=False) + "\n"
+
+
+def answer_on_screen(card: Mapping[str, Any]) -> str:
+    """The form of a ``cards.json`` answer to show a reader (rule NUM-06).
+
+    A card built before ``written_answer`` existed has only the spoken form, and that is shown
+    rather than nothing: rebuilding a paper should not be the price of being quizzed on it.
+    """
+    return str(card.get("written_answer") or card.get("answer") or "")
 
 
 # -- manifest ------------------------------------------------------------------------------

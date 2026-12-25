@@ -113,6 +113,25 @@ NEIGHBOUR_SECTION = re.compile(
     re.IGNORECASE,
 )
 
+#: A small word the *paper* put in front of punctuation: "the regime the cell operates in.",
+#: "as you can see, ...", "thickens and, in time, cracks". The tidy-up at the end of
+#: :func:`verbalize_citations` deletes exactly this shape, because a removed reference leaves it
+#: behind -- and it could not tell the two apart, so "held together by." was spoken as "held
+#: together." in papers with no reference anywhere near. Before anything is removed is the only
+#: moment the difference is visible, so that is when these are marked.
+#:
+#: A colon in front of an address is the exception: "available at: https://..." loses the
+#: address, and then the "at" is debris after all.
+_AUTHORS_OWN = re.compile(
+    r"(?<=\s)(?=(?:in|to|by|at|of|from|see|per|and|or)\s*"
+    r"(?:[.,;)]|:(?!\s*(?:https?:|www\.|doi|arxiv|isbn|\S+@))))",
+    re.IGNORECASE,
+)
+
+#: A Unicode noncharacter, so it cannot be in the text already. It goes in front of the word,
+#: where it stops the tidy-up's leading whitespace from matching and nothing else notices it.
+_KEEP = "\ufdd0"
+
 _ET_AL = re.compile(r"\bet\s+al\.?", re.IGNORECASE)
 
 
@@ -310,6 +329,7 @@ def verbalize_citations(
     happened before the lower-case-letter guard can see it.
     """
     original = text
+    text = _AUTHORS_OWN.sub(_KEEP, text)
     text = strip_identifiers(text)
 
     if verbosity is CitationVerbosity.ATTRIBUTED:
@@ -342,7 +362,8 @@ def verbalize_citations(
     # And the preposition, which is the part a reader would notice. Deleting "Section 2.1.4"
     # from "corresponding to Section 2.1.4, where..." leaves "corresponding to, where..." --
     # grammatical debris that a speech engine reads out with a straight face. The preposition
-    # only ever belonged to the reference, so it goes with it.
+    # only ever belonged to the reference, so it goes with it. One the paper wrote itself was
+    # marked by :data:`_AUTHORS_OWN` before the removals, and stays.
     text = re.sub(
         r"\s+\b(?:in|to|by|at|of|from|see|per)\b\s*(?=[.,;:)])", "", text, flags=re.IGNORECASE
     )
@@ -350,6 +371,7 @@ def verbalize_citations(
     # given in Table III and Figure 4" loses both references and is left as "the results
     # are and."
     text = re.sub(r"\s+\b(?:and|or)\b\s*(?=[.,;:)])", "", text, flags=re.IGNORECASE)
+    text = text.replace(_KEEP, "")
     text = re.sub(r"\s+([.,;:!?])", r"\1", text)
     # A removal at the start of a sentence leaves the comma that separated it from the rest.
     text = re.sub(r"^\s*,\s*", "", text)

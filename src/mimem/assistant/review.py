@@ -27,6 +27,8 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from mimem.render import answer_on_screen
+
 if TYPE_CHECKING:
     from mimem.assistant.workspace import Workspace
 
@@ -254,7 +256,7 @@ def study_session(
                 "concept_id": c.get("concept_id"),
                 "subject": c.get("subject"),
                 "prompt": c.get("prompt"),
-                "answer": c.get("answer"),
+                "answer": answer_on_screen(c),
                 "seen_before": str(c.get("id")) in state,
             }
             for c in chosen

@@ -142,6 +142,7 @@ def _card(
         subject=point.question,
         prompt=factory.speak(point.question),
         answer=factory.speak(point.text),
+        written_answer=point.text,
         section_id=section_id,
         spans=[span_of(paragraphs[n]) for n in point.sources],
     )

@@ -65,9 +65,9 @@ from mimem.quiz import (
     run_quiz,
 )
 from mimem.recap import write_recap
+from mimem.render import answer_on_screen, render_audio
 from mimem.render import narrate as run_narrate
 from mimem.render import render as run_render
-from mimem.render import render_audio
 from mimem.speak import (
     ENGINES,
     AudioError,
@@ -875,7 +875,7 @@ def _ask_in_terminal(card: dict[str, object], number: int, total: int) -> Attemp
     started = time.monotonic()
     response = typer.prompt("your answer (Enter to reveal)", default="", show_default=False)
     seconds = time.monotonic() - started
-    console.print(f"[green]answer:[/] {escape(str(card.get('answer') or ''))}")
+    console.print(f"[green]answer:[/] {escape(answer_on_screen(card))}")
     while True:
         key = (
             typer.prompt(

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import html
+import json
 import re
 from pathlib import Path
 
@@ -10,6 +12,8 @@ import pytest
 pytest.importorskip("fastapi")
 
 from web_support import build, client
+
+from mimem.assistant.workspace import Workspace
 
 
 def _hidden(page: str, name: str) -> str:
@@ -46,6 +50,20 @@ def test_grading_a_card_updates_the_status_and_survives_a_restart(tmp_path: Path
     assert '<dd id="accuracy">100%</dd>' in after
     assert f'value="{card_id}"' not in after, "an answered card is not asked again today"
     assert (tmp_path / "reviews.jsonl").exists(), "the review log lives in the data directory"
+
+
+def test_the_study_page_shows_the_written_answer(tmp_path: Path) -> None:
+    c = client(tmp_path)
+    programme_id = build(c)
+    path = Workspace(tmp_path).directory(programme_id) / "cards.json"
+    cards = {k["id"]: k for k in json.loads(path.read_text(encoding="utf-8"))["cards"]}
+
+    page = c.get("/study").text
+    shown = re.search(r'id="answer">([^<]*)<', page)
+    assert shown
+    card = cards[_hidden(page, "card_id")]
+    assert html.unescape(shown.group(1)) == card["written_answer"]
+    assert card["written_answer"] != card["answer"]
 
 
 def test_grading_a_card_of_an_unknown_programme_is_refused(tmp_path: Path) -> None:

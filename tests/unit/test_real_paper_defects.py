@@ -47,6 +47,49 @@ def test_removing_a_reference_takes_its_preposition_with_it(profile: Profile) ->
     assert "to," not in spoken
 
 
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        "This is the regime the cell operates in.",
+        "The binder is what the particles are held together by.",
+        "It is the voltage the reaction starts at, which the model accounts for.",
+        "The crust, which lithium is lost to; the rest stays put.",
+        "The one it grows in: the crust.",
+        "As you can see, the loss is steady.",
+        "The crust thickens and, in time, cracks.",
+        "Here are three questions to hold on to. You're not meant to know the answers yet.",
+    ],
+)
+def test_a_sentence_keeps_the_small_words_it_was_written_with(
+    sentence: str, profile: Profile
+) -> None:
+    """The tidy-up after a removal ran on every sentence, whether or not it had removed
+    anything, so "held together by." was spoken as "held together."."""
+    assert verbalize_text(sentence, profile) == sentence
+
+
+def test_keeping_a_preposition_does_not_shelter_the_debris_beside_it(profile: Profile) -> None:
+    """Both in one sentence: the paper's own "in" stays, the reference's "to" goes."""
+    spoken = verbalize_text(
+        "This is the regime it operates in, corresponding to Section 2.1.4, here.", profile
+    )
+    assert spoken == "This is the regime it operates in, corresponding, here."
+
+
+@pytest.mark.parametrize(
+    ("sentence", "spoken"),
+    [
+        ("The data are available at: https://example.org/data.", "The data are available:"),
+        ("The trend was reported in [12].", "The trend was reported."),
+        ("The results are given in Table III and Figure 4.", "The results are."),
+    ],
+)
+def test_a_preposition_that_introduced_something_removed_still_goes(
+    sentence: str, spoken: str, profile: Profile
+) -> None:
+    assert verbalize_text(sentence, profile) == spoken
+
+
 def test_a_reference_to_an_unnumbered_figure_is_removed(profile: Profile) -> None:
     """ "as shown in the figure" is as unfollowable as "as shown in Figure 4", and had no number
     for the pattern to anchor on."""

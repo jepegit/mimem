@@ -113,7 +113,9 @@ hears them.
 
 !!! warning "Where this is up to"
 
-    Part 1 — document in, script out — is built and tested. Part 2 — speech synthesis, playback
-    and review across sessions — is not. mimem currently produces the text a speech engine
-    should say, and everything the scheduler will eventually need. See the
-    [plan](PLAN-part1.md) for what is done and what is next.
+    Document in, audio out is built and tested: mimem writes the script, voices it, and plays it
+    in [the app](listening/app.md). Review across sessions works in a first version: the app and
+    the [assistant](listening/assistant.md) bring question cards back when they are due, and
+    [`mimem quiz`](reference/cli.md#quiz) logs what you recall. Still missing is one scheduler
+    behind all of them, and any evidence yet that listeners remember more. See the
+    [plan](PLAN-part1.md) for how it got here.

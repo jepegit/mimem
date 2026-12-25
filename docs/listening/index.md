@@ -36,7 +36,7 @@ shape that a paper does not:
 
 ## What you get out
 
-Four files, and they are deliberately not four copies of the same thing.
+Five files, and they are deliberately not five copies of the same thing.
 
 <div class="mimem-cards" markdown>
 
@@ -71,7 +71,7 @@ rule.
 
 </div>
 
-The two text files being different is a deliberate choice, not an oversight. A written companion
+The script and the companion being different is a deliberate choice, not an oversight. A written companion
 that is a transcript of the audio is a worse document than either — the audio track has to drop
 things that only work on a page, and the written track is where they survive.
 
@@ -95,11 +95,12 @@ things that only work on a page, and the written track is where they survive.
     stream is unhearable, but not shortened. The listener is a researcher and the numbers are the
     point. (You can ask for rounding per profile; it is off by default.)
 
-!!! warning "It cannot yet see a figure"
+!!! warning "On its own, it cannot see a figure"
 
     Figures and equations are announced honestly — "there is a figure here, it is in the written
-    notes" — rather than skipped or invented. Real figure descriptions need a vision model and
-    are the next thing on the list.
+    notes" — rather than skipped or invented. Describing what a figure shows needs a model that
+    can look at it: [the app](app.md) can ask Claude to, as an experimental option that is off by
+    default.
 
 ## Next
 

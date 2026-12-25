@@ -179,3 +179,25 @@ def test_an_unknown_format_is_refused(paper_pdf: Path, tmp_path: Path) -> None:
         app, ["build", str(paper_pdf), "--out", str(out), "--speak", "silent", "--format", "flac"]
     )
     assert result.exit_code == 1
+
+
+def test_a_paper_given_where_its_ir_was_wanted_says_what_to_run(paper_pdf: Path) -> None:
+    result = runner.invoke(app, ["inspect", str(paper_pdf)])
+    assert result.exit_code == 1
+    said = " ".join(result.stderr.split())
+    assert "mimem ingest" in said
+    assert "Invalid JSON" not in said
+
+
+def test_help_does_not_break_a_line_where_the_docstring_did() -> None:
+    result = runner.invoke(app, ["quiz", "--help"], env={"COLUMNS": "80", "TERM": "dumb"})
+    lines = [line.rstrip() for line in result.stdout.splitlines()]
+    assert not any(line.endswith("yourself. Every") for line in lines)
+    assert "yourself. Every graded answer" in " ".join(result.stdout.split())
+
+
+def test_profiles_does_not_show_a_brief_as_if_it_were_study() -> None:
+    result = runner.invoke(app, ["profiles"])
+    (brief,) = [line for line in result.stdout.splitlines() if " brief " in line]
+    assert "5 min" in brief
+    assert "2-3" not in brief

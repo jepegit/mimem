@@ -22,6 +22,10 @@
   {% elif job.status == 'done' %}
   <div class="banner info" id="ready"><strong>Finished, but without audio.</strong> {{ job.audio_error or "" }}</div>
   {% endif %}
+  {% if job.status == 'failed' and not job.has_result %}
+  <p><a class="button" id="retry-link" href="/">Upload another document</a></p>
+  {% else %}
   <p><a class="button" id="result-link" href="/programmes/{{ job.id }}">{{ "Play the programme" if job.status == 'done' and job.audio else "Open the result" }}</a></p>
+  {% endif %}
   {% endif %}
 </section>

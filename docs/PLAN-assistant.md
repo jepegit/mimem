@@ -120,9 +120,12 @@ Kept minimal and honest:
   the programme, the timestamp, the grade and the interval used. Inspectable in a text editor,
   like everything else here.
 - **A deliberately dull scheduler**: first correct answer in a day, then multiply the interval by
-  the profile's ratio; a wrong answer resets to a day. It is not SM-2 and does not pretend to be.
+  2.5 for each right answer once the card is due; a wrong answer resets to a day. It is not SM-2 and does not pretend to be.
 - **The log records more than the scheduler uses**, so a better scheduler can be fitted to real
   data later rather than guessed at now.
+- **Two logs, joined when read** (settled with the user, 2026-12-26). `mimem quiz` keeps its own
+  `recall.sqlite` beside this one. `mimem.schedule` replays both in time order, and the quiz, the
+  Study page and the assistant all decide what is due from that. Neither file is migrated.
 
 ## 8. What could go wrong
 

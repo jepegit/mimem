@@ -12,8 +12,8 @@ can open in a text editor. State is *derived* by replaying it, so a better sched
 fitted to real answers later instead of guessed at now — and switching schedulers costs nothing,
 because nothing was ever overwritten.
 
-**The scheduler is deliberately dull.** Get it right and the interval grows by the profile's
-ratio; get it wrong and it goes back to a day. It is not SM-2, does not model difficulty, does
+**The scheduler is deliberately dull.** Get it right when it is due and the interval grows by a
+fixed ratio; get it wrong and it goes back to a day. It is not SM-2, does not model difficulty, does
 not pretend to. Rule ``SPC-02``'s geometric intervals are the same idea at document scale, and
 using the same shape across sessions is the least surprising thing to do until there is data
 saying otherwise.
@@ -146,11 +146,18 @@ class ReviewLog:
         note: str = "",
         ratio: float = DEFAULT_RATIO,
         now: datetime | None = None,
+        interval_days: float | None = None,
     ) -> Answer:
-        """Append one answer and return it, with the interval it earned."""
+        """Append one answer and return it, with the interval it earned.
+
+        ``interval_days`` is that interval when the caller knows more than this log does, as
+        :func:`grade_card` does: it has seen the answers given to ``mimem quiz`` too.
+        """
         now = now or datetime.now(UTC)
-        state = self.state().get(card_id)
-        interval = next_interval(state.interval_days if state else 0.0, correct, ratio)
+        interval = interval_days
+        if interval is None:
+            state = self.state().get(card_id)
+            interval = next_interval(state.interval_days if state else 0.0, correct, ratio)
         answer = Answer(
             card_id=card_id,
             programme_id=programme_id,
@@ -221,25 +228,23 @@ def select(
 #
 # These were the bodies of the MCP tools of the same names. The web app's study page needs exactly
 # the same answers, and the MCP server cannot be imported without the `mcp` extra, so they live
-# here and both front ends call them: one review log, one notion of "due", whichever door the
-# answer came in by.
+# here and both front ends call them: one notion of "due", whichever door the answer came in by.
+# That includes `mimem quiz`, whose own log is read beside this one. `mimem.schedule` does the
+# joining and builds on this module, so it is imported inside the functions.
 
 
 def study_session(
     workspace: Workspace, programme_id: str | None = None, count: int = 8
 ) -> dict[str, Any]:
     """What is due across every programme in ``workspace`` (or one), and a few new cards."""
-    log = ReviewLog.open(workspace.root)
-    state = log.state()
+    from mimem.schedule import load_history
+
+    state = load_history(workspace.root).states
 
     cards: list[dict[str, Any]] = []
     ids = [programme_id] if programme_id else [str(p["id"]) for p in workspace.list()]
     for pid in ids:
-        path = workspace.directory(pid) / "cards.json"
-        if not path.exists():
-            continue
-        payload = json.loads(path.read_text(encoding="utf-8"))
-        for card in payload.get("cards", []):
+        for card in _cards(workspace, pid):
             card["programme_id"] = pid
             cards.append(card)
 
@@ -272,29 +277,60 @@ def grade_card(
     note: str = "",
 ) -> dict[str, Any]:
     """Record one answer in the workspace's log and say when the card comes back."""
-    log = ReviewLog.open(workspace.root)
-    answer = log.record(card_id, programme_id, correct, concept_id=concept_id, note=note)
-    state = log.state()[card_id]
+    from mimem.quiz import Grade
+    from mimem.schedule import Review, interval_after, load_history
+
+    now = datetime.now(UTC)
+    previous = load_history(workspace.root).states.get(card_id)
+    grade = Grade.RIGHT if correct else Grade.WRONG
+    interval = interval_after(Review(card_id, now, grade), previous)
+    ReviewLog.open(workspace.root).record(
+        card_id,
+        programme_id,
+        correct,
+        concept_id=concept_id,
+        note=note,
+        now=now,
+        interval_days=interval,
+    )
     return {
         "card_id": card_id,
         "correct": correct,
-        "reviews": state.reviews,
-        "next_review": state.due_at.date().isoformat(),
-        "interval_days": round(answer.interval_days, 1),
+        "reviews": (previous.reviews if previous else 0) + 1,
+        "next_review": (now + timedelta(days=interval)).date().isoformat(),
+        "interval_days": round(interval, 1),
     }
 
 
 def review_status(workspace: Workspace, *, now: datetime | None = None) -> dict[str, Any]:
-    """Totals, accuracy and what is due. ``accuracy`` is ``None`` before the first answer."""
-    log = ReviewLog.open(workspace.root)
-    answers = log.answers()
-    state = log.state()
+    """Totals, accuracy and what is due. ``accuracy`` is ``None`` before the first answer.
+
+    Partly right, which only ``mimem quiz`` records, does not count as right.
+    """
+    from mimem.schedule import load_history
+
+    history = load_history(workspace.root)
+    answered = len(history.reviews)
+    right = sum(state.correct for state in history.states.values())
+    # Only cards that can be asked here: `mimem quiz` also runs on programmes built elsewhere.
+    askable = {str(c.get("id")) for p in workspace.list() for c in _cards(workspace, str(p["id"]))}
     now = now or datetime.now(UTC)
-    due = [s for s in state.values() if s.is_due(now)]
+    due = [s for s in history.states.values() if s.card_id in askable and s.is_due(now)]
     return {
-        "answers_recorded": len(answers),
-        "cards_started": len(state),
-        "accuracy": round(sum(a.correct for a in answers) / len(answers), 2) if answers else None,
+        "answers_recorded": answered,
+        "from_quiz": history.quiz_answers,
+        "cards_started": len(history.states),
+        "accuracy": round(right / answered, 2) if answered else None,
         "due_now": len(due),
-        "log": str(log.path),
+        "log": str(ReviewLog.open(workspace.root).path),
+        "quiz_log_problem": history.quiz_problem,
     }
+
+
+def _cards(workspace: Workspace, programme_id: str) -> list[dict[str, Any]]:
+    """A programme's cards, or none if its ``cards.json`` is gone."""
+    path = workspace.directory(programme_id) / "cards.json"
+    if not path.exists():
+        return []
+    cards: list[dict[str, Any]] = json.loads(path.read_text(encoding="utf-8")).get("cards", [])
+    return cards

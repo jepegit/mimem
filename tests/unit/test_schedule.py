@@ -13,7 +13,8 @@ from hypothesis import given
 from hypothesis import strategies as st
 from typer.testing import CliRunner
 
-from mimem.assistant.review import ReviewLog
+from mimem.assistant.review import ReviewLog, grade_card, review_status, study_session
+from mimem.assistant.workspace import Workspace
 from mimem.cli import app
 from mimem.quiz import Attempt, Grade, QuizError, RecallLog, load_programme, run_quiz
 from mimem.schedule import Review, due_cards, replay
@@ -155,6 +156,61 @@ def test_nothing_due_says_when_the_next_card_is(tmp_path: Path, log: RecallLog) 
     picked = due_cards(load_programme(directory), log, now=NOW)
     assert picked.programme.cards == []
     assert picked.next_due_at == NOW + timedelta(hours=23)
+
+
+# -- the Study page and the assistant ------------------------------------------------------------
+
+
+@pytest.fixture
+def workspace(tmp_path: Path) -> Workspace:
+    """A workspace holding one programme, `p`, with one card."""
+    opened = Workspace.open(tmp_path)
+    directory = _write_programme(opened.programmes / "p", n_cards=1)
+    (directory / "programme.json").write_text(json.dumps({"id": "p"}), encoding="utf-8")
+    return opened
+
+
+def test_the_study_page_counts_answers_given_to_the_quiz(
+    workspace: Workspace, log: RecallLog
+) -> None:
+    now = datetime.now(UTC)
+    directory = workspace.directory("p")
+    _answer(log, directory, "k_0", Grade.RIGHT, now - 5 * DAY)
+    _answer(log, directory, "k_0", Grade.PARTIAL, now - 2 * DAY)
+
+    [question] = study_session(workspace)["questions"]
+    assert question["seen_before"] is True
+    status = review_status(workspace)
+    assert (status["answers_recorded"], status["from_quiz"], status["due_now"]) == (2, 2, 1)
+    assert status["accuracy"] == 0.5
+
+    # Third answer, right when due: a day grows to 2.5, in the reply and in the file.
+    graded = grade_card(workspace, "k_0", "p", True)
+    assert (graded["reviews"], graded["interval_days"]) == (3, 2.5)
+    assert ReviewLog.open(workspace.root).answers()[0].interval_days == 2.5
+    assert study_session(workspace)["questions"] == []
+
+
+def test_studying_without_a_quiz_log_does_not_create_one(workspace: Workspace) -> None:
+    study_session(workspace)
+    assert review_status(workspace)["quiz_log_problem"] is None
+    assert not (workspace.root / "recall.sqlite").exists()
+
+
+def test_an_unreadable_quiz_log_is_reported_and_studying_goes_on(workspace: Workspace) -> None:
+    (workspace.root / "recall.sqlite").write_bytes(b"not a database" * 100)
+    grade_card(workspace, "k_0", "p", True)
+    status = review_status(workspace)
+    assert status["answers_recorded"] == 1
+    assert "recall.sqlite" in status["quiz_log_problem"]
+
+
+def test_due_now_leaves_out_cards_this_workspace_cannot_ask(
+    workspace: Workspace, log: RecallLog, tmp_path: Path
+) -> None:
+    elsewhere = _write_programme(tmp_path / "elsewhere", n_cards=2)
+    _answer(log, elsewhere, "k_1", Grade.WRONG, datetime.now(UTC) - 9 * DAY)
+    assert review_status(workspace)["due_now"] == 0
 
 
 # -- the command ---------------------------------------------------------------------------------

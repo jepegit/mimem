@@ -390,8 +390,10 @@ back to a day. Being right before a card is due does not make the wait longer.
 
 It counts your answers on the app's Study page and to the assistant too, by reading their
 `reviews.jsonl`, and changes neither log. It looks for that file beside `recall.sqlite` and says if
-there is none. It does not work the other way yet: the Study page and the assistant do not count
-answers given here. The app in Docker keeps its log inside its volume, so copy it out first:
+there is none. The Study page and the assistant count answers given here too, when
+`recall.sqlite` is in the directory they keep their own log in. For the assistant it is by default;
+for the app, pass `--db` with that directory. The app in Docker keeps its log inside its volume,
+where neither sees the other, so copy it out first:
 
 ```bash
 docker compose cp mimem:/data/reviews.jsonl reviews.jsonl

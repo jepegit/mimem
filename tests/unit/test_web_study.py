@@ -11,6 +11,8 @@ pytest.importorskip("fastapi")
 
 from web_support import build, client
 
+from mimem.quiz import Attempt, Grade, RecallLog, load_programme, run_quiz
+
 
 def _hidden(page: str, name: str) -> str:
     found = re.search(rf'name="{name}" value="([^"]*)"', page)
@@ -46,6 +48,20 @@ def test_grading_a_card_updates_the_status_and_survives_a_restart(tmp_path: Path
     assert '<dd id="accuracy">100%</dd>' in after
     assert f'value="{card_id}"' not in after, "an answered card is not asked again today"
     assert (tmp_path / "reviews.jsonl").exists(), "the review log lives in the data directory"
+
+
+def test_the_study_page_says_what_came_from_the_quiz(tmp_path: Path) -> None:
+    c = client(tmp_path)
+    build(c)
+    page = c.get("/study").text
+    assert 'id="from-quiz"' not in page
+    directory = tmp_path / "programmes" / _hidden(page, "programme_id")
+    with RecallLog(tmp_path / "recall.sqlite") as log:
+        run_quiz(load_programme(directory), log, lambda *_: Attempt("", 1.0, Grade.RIGHT), count=1)
+    assert "1 of the answers were given in <code>mimem quiz</code>" in c.get("/study").text
+
+    (tmp_path / "recall.sqlite").write_bytes(b"not a database" * 100)
+    assert 'id="quiz-log-problem"' in c.get("/study").text
 
 
 def test_grading_a_card_of_an_unknown_programme_is_refused(tmp_path: Path) -> None:

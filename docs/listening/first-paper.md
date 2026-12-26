@@ -50,8 +50,10 @@ are listening at a desk.
 
 ## Listen to it
 
-mimem does not synthesise speech yet — that is Part 2. In the meantime, `audio.md` is plain text
-that any engine will take:
+mimem can voice the programme itself, with the pauses in it: see
+[Turning it into audio](audio.md). [The app](app.md) does that for you and plays the result.
+
+`audio.md` is also plain text that any other engine will take:
 
 - **macOS**: `say -f out/paper/audio.md -o paper.aiff`
 - **ElevenLabs, or any web reader**: paste `audio.txt` (the same words, as plain paragraphs
@@ -60,9 +62,19 @@ that any engine will take:
 - **A local voice** (Piper, Kokoro): feed it the file directly.
 
 The pauses are the one thing plain text cannot carry. They live in `manifest.json`, one
-`pause_after` per chunk, ready for an engine adapter to render — and every retrieval pause is
+`pause_after` per chunk, which `mimem speak` renders as silence — and every retrieval pause is
 *also* spoken out loud ("take a few seconds"), so a voice that ignores break markers still leaves
 you the time.
+
+## Quiz yourself later
+
+A day or a week after listening, answer the programme's questions in the terminal:
+
+```bash
+uv run mimem quiz out/paper --heard 1d
+```
+
+It logs what you recalled and how long after listening. [The options](../reference/cli.md#quiz).
 
 ## Make it yours
 

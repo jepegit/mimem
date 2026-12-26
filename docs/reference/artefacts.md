@@ -87,7 +87,8 @@ The retrieval pool, and the seed for reviewing later.
       "concept_id": "c_a1b2c3d4e5",
       "subject": "solid electrolyte interphase",
       "prompt": "What does solid electrolyte interphase mean?",
-      "answer": "Here's the answer about solid electrolyte interphase. …",
+      "answer": "Here's the answer about solid electrolyte interphase. … twenty nanometres …",
+      "written_answer": "… 20 nm …",
       "prompt_type": "definition",
       "difficulty": 0.62,
       "section_id": "b_85427b952b31",
@@ -96,6 +97,12 @@ The retrieval pool, and the seed for reviewing later.
   ]
 }
 ```
+
+The answer is stored in two forms. `answer` is what the programme says: it restates the subject
+and spells numbers out. `written_answer` is the sentence as the paper wrote it, with its digits,
+units and citations, and it is what `mimem quiz`, the Study page and the assistant show you.
+Programmes built before `written_answer` existed do not have it, and show the spoken form until
+they are built again.
 
 `prompt_type` is `definition`, `mechanism`, `distinction`, `value` or `recall`, and it is how the
 response-congruence rule stays checkable: if the target is a mechanism, the question asks for a
@@ -131,6 +138,7 @@ The audit trail. This is the file to open when you disagree with something.
 | `concepts` | Every concept with its scores, **the signals that produced them**, and its exposure log |
 | `schedule` | Per concept: how many times you met it, when the last one was, and the interval the schedule was heading towards when the document ran out — the hand-off to part two |
 | `figures` | Every figure crop: its page, the rectangle it claims, the caption's subject, and where the prose refers to it |
+| `left_out` | Every passage of the paper that `skim` left out to keep its length, with its section and page |
 | `dropped` | Every beat the duration budget removed, with the rule that authorised it |
 | `notes` | What the planner could not do, in plain language |
 | `chunks` | One per beat: id, start time, duration, pause after, content hash |

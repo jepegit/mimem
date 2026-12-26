@@ -2,10 +2,11 @@
 name: skim
 description: >
   Half-length pass. Structure, claims and headline numbers; one prompt per section, one
-  exposure per concept, no analogies.
+  exposure per concept, no analogies. The least important passages are left out, and listed.
 
 wpm: 165
 duration_multiplier: 0.5
+fit_to_budget: true
 
 segments:
   target_min: 40

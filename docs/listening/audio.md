@@ -162,5 +162,5 @@ numbers are in `timings.json`.
 - **`piper` will not download a voice for you.** A tool that quietly pulls hundreds of megabytes
     from a third party on first run is not one to trust with your reading; fetch the `.onnx`
     yourself and pass it with `--voice`.
-- **Nothing plays it for you yet.** Scheduling, playback and review across sessions are part
-    two.
+- **The command line only writes the file.** To play it with chapters, and to be asked its
+    questions again when they are due, use [the app](app.md).

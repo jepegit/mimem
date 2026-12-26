@@ -183,7 +183,7 @@ def build_all(
     (out_dir / "doc.ir.json").write_text(doc.to_json(), encoding="utf-8")
     (out_dir / "registry.json").write_text(registry.to_json(), encoding="utf-8")
     (out_dir / "script.json").write_text(script.to_json(), encoding="utf-8")
-    (out_dir / "drop-report.md").write_text(drop_report(doc), encoding="utf-8")
+    (out_dir / "drop-report.md").write_text(drop_report(doc, script), encoding="utf-8")
     written = artefacts.write(out_dir)
     finished("render")
 
@@ -220,6 +220,8 @@ def replan(out_dir: Path, profile: Profile, listener: Listener | None = None) ->
     artefacts = render(script, doc)
 
     (out_dir / "script.json").write_text(script.to_json(), encoding="utf-8")
+    # Which passages were left out is the planner's decision, so a new plan needs a new report.
+    (out_dir / "drop-report.md").write_text(drop_report(doc, script), encoding="utf-8")
     written = artefacts.write(out_dir)
 
     return BuildResult(

@@ -436,7 +436,12 @@ Version, and the file formats this build can read.
 | `MIMEM_CACHE_DIR` | Where model answers are cached. Default `.mimem-cache`. |
 | `ANTHROPIC_API_KEY` | Only read with `--llm --provider anthropic`. |
 | `OPENAI_API_KEY` | Only read with `--llm --provider openai`, and by the `openai` speech engine. |
-| `ELEVENLABS_API_KEY` | Only read by `--engine elevenlabs`. |
+| `ELEVENLABS_API_KEY` | Read by `--engine elevenlabs`, and by `mimem serve`. |
+| `CLAUDE_CODE_OAUTH_TOKEN` | Signs in Claude Code where `claude auth login` has not been run, such as in Docker. Read with `--llm --provider claude-code` and by `mimem serve`. |
+| `MIMEM_WORKSPACE` | Where `mimem quiz` keeps `recall.sqlite`, and the assistant its programmes and reviews. Default `~/mimem`. |
 | `MIMEM_DATA` | `mimem serve`: the data directory. Default `./mimem-data`. |
 | `MIMEM_ENGINE` | `mimem serve`: the speech engine. Default `piper` if it is on PATH, else `silent`. |
 | `MIMEM_PIPER_VOICE` | `mimem serve`: the Piper voice model (`.onnx`). |
+| `MIMEM_ELEVENLABS_MODEL` | `mimem serve`: the ElevenLabs model. Default `eleven_flash_v2_5`. |
+| `OPENALEX_API_KEY`, `SEMANTIC_SCHOLAR_API_KEY` | `mimem serve`: higher limits for **Find papers**. |
+| `MIMEM_CONTACT_EMAIL` | `mimem serve`: lets **Find papers** ask Unpaywall, and is sent to OpenAlex. |

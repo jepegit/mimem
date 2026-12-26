@@ -65,9 +65,9 @@ from mimem.quiz import (
     run_quiz,
 )
 from mimem.recap import write_recap
+from mimem.render import answer_on_screen, render_audio
 from mimem.render import narrate as run_narrate
 from mimem.render import render as run_render
-from mimem.render import render_audio
 from mimem.schedule import DueCards, due_cards
 from mimem.speak import (
     ENGINES,
@@ -92,6 +92,9 @@ app = typer.Typer(
     help="Convert your library into audio that is designed for remembering.",
     no_args_is_help=True,
     add_completion=False,
+    # The docstrings wrap at 100 columns, and the default mode keeps every one of those breaks: in
+    # an 80-column terminal the help broke mid-sentence. Markdown treats a single break as a space.
+    rich_markup_mode="markdown",
 )
 
 # Before any command runs, so a key written in a `.env` is there when the SDK looks for it in
@@ -134,6 +137,13 @@ def _read_document(path: Path) -> Document:
     try:
         return Document.from_json(path.read_bytes())
     except Exception as exc:
+        if path.is_file() and path.suffix.lower() in available_extensions():
+            # The paper itself, where its IR was wanted. The parser's own message for this is
+            # "Invalid JSON: expected value at line 1", which names nothing anyone can act on.
+            _fail(
+                f"{path} is a source document, and this command reads mimem's own JSON. Run "
+                f"`mimem ingest {path}` first, or give the doc.ir.json from a build directory."
+            )
         _fail(f"{path} is not a mimem document: {exc}")
         raise  # unreachable, keeps type checkers happy
 
@@ -223,6 +233,12 @@ def profiles() -> None:
     table = Table("profile", "wpm", "duration x", "prompts/segment", "repeats", "numbers")
     for path in sorted(settings.profiles_dir.glob("*.yaml")):
         p = load_profile(path.stem, settings)
+        if p.brief_minutes is not None:
+            # A brief has a length of its own, and no questions or returning ideas. The fields for
+            # those still hold their defaults, which made it look the same as `study`.
+            minutes = f"{p.brief_minutes:g} min"
+            table.add_row(p.name, f"{p.wpm:.0f}", minutes, "0", "-", p.numeric_fidelity.value)
+            continue
         table.add_row(
             p.name,
             f"{p.wpm:.0f}",
@@ -876,7 +892,7 @@ def _ask_in_terminal(card: dict[str, object], number: int, total: int) -> Attemp
     started = time.monotonic()
     response = typer.prompt("your answer (Enter to reveal)", default="", show_default=False)
     seconds = time.monotonic() - started
-    console.print(f"[green]answer:[/] {escape(str(card.get('answer') or ''))}")
+    console.print(f"[green]answer:[/] {escape(answer_on_screen(card))}")
     while True:
         key = (
             typer.prompt(
@@ -894,6 +910,8 @@ def _ask_in_terminal(card: dict[str, object], number: int, total: int) -> Attemp
 
 
 def _print_recall_summary(log: RecallLog) -> None:
+    from rich.markup import escape
+
     rows = log.summary()
     if not rows:
         console.print(f"no answers recorded yet in {log.path}")
@@ -901,7 +919,7 @@ def _print_recall_summary(log: RecallLog) -> None:
     table = Table("paper", "profile", "since heard", "answers", "right", "partly")
     for row in rows:
         table.add_row(
-            str(row["doc_id"]),
+            escape(log.title_of(row["doc_id"]) or row["doc_id"]),
             str(row["profile"] or ""),
             str(row["delay"]),
             str(row["answers"]),
@@ -1560,6 +1578,12 @@ def _print_script_summary(script: Script, profile: Profile) -> None:
     )
     for note in script.notes[:3]:
         console.print(f"  [yellow]note[/] {note}", style="dim")
+    if script.left_out:
+        console.print(
+            f"  {len(script.left_out)} of the paper's passages left out to fit; they are listed "
+            "in study.md",
+            style="dim",
+        )
     if script.dropped:
         console.print(f"  {len(script.dropped)} beats cut to fit the budget", style="dim")
 

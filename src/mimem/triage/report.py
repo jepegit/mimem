@@ -10,12 +10,16 @@ from __future__ import annotations
 
 from collections import defaultdict
 
-from mimem.ir import Document, TriageAction
+from mimem.ir import Document, Script, TriageAction
 from mimem.triage.rules import dropped, retained
 
 
-def drop_report(doc: Document, *, max_examples: int = 4) -> str:
-    """A Markdown report of everything triage removed and why."""
+def drop_report(doc: Document, script: Script | None = None, *, max_examples: int = 4) -> str:
+    """A Markdown report of everything triage removed and why.
+
+    With ``script``, also the passages a skim left out to keep its length. Those are listed in
+    full, not sampled: triage removes furniture, and this removed the paper.
+    """
     gone = dropped(doc)
     kept = retained(doc)
     total_words = doc.word_count or 1
@@ -36,6 +40,25 @@ def drop_report(doc: Document, *, max_examples: int = 4) -> str:
     for block in gone:
         assert block.triage is not None
         by_reason[(block.triage.rule, block.triage.reason)].append(block.text)
+
+    if script is not None and script.left_out:
+        words = sum(len(p.text.split()) for p in script.left_out)
+        lines += [
+            f"## Left out to fit the time — {len(script.left_out)} passage(s), {words} words"
+            "  <sub>DUR-02</sub>",
+            "",
+            "The paper's own text, ranked least important for this profile. Build with `study` to",
+            "hear all of it.",
+            "",
+        ]
+        for passage in script.left_out:
+            where = " · ".join(
+                x for x in (passage.section, f"p{passage.page}" if passage.page else "") if x
+            )
+            snippet = " ".join(passage.text.split())
+            snippet = snippet[:160] + ("…" if len(snippet) > 160 else "")
+            lines.append(f"- {f'*{where}*: ' if where else ''}{snippet}")
+        lines.append("")
 
     for (rule, reason), texts in sorted(by_reason.items(), key=lambda kv: -len(kv[1])):
         words = sum(len(t.split()) for t in texts)

@@ -24,6 +24,7 @@ seconds" -- which works even on an engine that ignores breaks entirely.
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -176,6 +177,17 @@ def render_study(script: Script, doc: Document | None = None) -> str:
     if script.review:
         out.append("\n## Review\n")
         out.extend(_study_beat(b, images) for b in script.review)
+
+    if script.left_out:
+        out.append("\n## Left out of this programme\n")
+        out.append(
+            "The paper says these too. They were ranked least important and left out to keep the "
+            "programme to its length (rules DUR-02, COH-05).\n"
+        )
+        for passage in script.left_out:
+            page = f" (p{passage.page})" if passage.page else ""
+            where = f"*{passage.section}*{page}: " if passage.section else ""
+            out.append(f"- {where}{' '.join(passage.text.split())}")
 
     if script.dropped:
         out.append("\n## Cut to fit the duration budget\n")
@@ -364,6 +376,15 @@ def render_cards(script: Script) -> str:
     return json.dumps(payload, indent=2, ensure_ascii=False) + "\n"
 
 
+def answer_on_screen(card: Mapping[str, Any]) -> str:
+    """The form of a ``cards.json`` answer to show a reader (rule NUM-06).
+
+    A card built before ``written_answer`` existed has only the spoken form, and that is shown
+    rather than nothing: rebuilding a paper should not be the price of being quizzed on it.
+    """
+    return str(card.get("written_answer") or card.get("answer") or "")
+
+
 # -- manifest ------------------------------------------------------------------------------
 
 
@@ -427,6 +448,7 @@ def render_manifest(
         "figures": _figure_manifest(doc),
         "schedule": [s.model_dump(mode="json") for s in script.schedule],
         "dropped": [d.model_dump(mode="json") for d in script.dropped],
+        "left_out": [p.model_dump(mode="json") for p in script.left_out],
         "notes": script.notes,
         "chunks": chunks,
     }

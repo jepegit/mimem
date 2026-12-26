@@ -5,9 +5,9 @@ icon: lucide/message-square
 # Using it from Claude or ChatGPT
 
 mimem produces a script. Two things are missing before that is useful on its own: a voice, and
-something that comes back tomorrow to ask you about it. An assistant cannot be a voice — that is
-still to come — but it can be everything else, and it can write the explanations that otherwise
-need a paid API key.
+something that comes back tomorrow to ask you about it. An assistant cannot be a voice —
+[`mimem speak`](audio.md) and [the app](app.md) are — but it can be everything else, and it can
+write the explanations that otherwise need a paid API key.
 
 With this set up you can say **"make me a study programme from this paper"** and then, days
 later, **"quiz me on what's due"**.
@@ -139,8 +139,8 @@ graph it, or delete it.
 | `MIMEM_WORKSPACE` | Set it to put all of that somewhere else |
 
 `audio.txt` is the plain-text copy of `audio.md` that you can paste into any text-to-speech app.
-`audio.md` is what you hand to a speech engine. mimem does not synthesise it yet — that is the
-next milestone — so for now: `say -f audio.md` on macOS, or paste it into a web reader.
+`audio.md` is what you hand to a speech engine. To have mimem voice the programme, run
+[`mimem speak`](audio.md) on its directory; or use `say -f audio.md` on macOS.
 
 ## What it can do
 

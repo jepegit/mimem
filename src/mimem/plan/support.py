@@ -55,6 +55,13 @@ _ROLE_WEIGHT = {
     BlockRole.METHODS: 0.3,
 }
 
+#: A group of retained blocks shorter than this is a fragment, not a section: it is folded into
+#: the section above it. Rule STR-06 gives every section a recap and a question, and a heading
+#: with twenty words under it can support neither -- on a real paper this produced a "section"
+#: called "ES" with no concept in it at all. Sized just under the shortest segment a profile
+#: asks for, so that a section is always at least one real segment.
+MIN_SECTION_WORDS = 60
+
 #: Below this many words a sentence is a fragment, not a statement worth an exposure.
 MIN_SUPPORT_WORDS = 6
 

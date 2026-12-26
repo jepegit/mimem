@@ -12,6 +12,9 @@ beat is gone and the plan is still over budget, the honest result is an over-bud
 note saying so. A planner that started deleting the paper to hit a time target would be
 producing a shorter programme by making it a worse one, and the failure would be invisible --
 which is exactly the silent-content-loss failure rule ``COH-05`` exists to prevent.
+
+A profile can ask for the length to win, as ``skim`` does. That is :mod:`mimem.plan.condense`,
+which leaves out passages before planning and writes down every one.
 """
 
 from __future__ import annotations

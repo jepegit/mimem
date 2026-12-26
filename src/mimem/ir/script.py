@@ -237,13 +237,19 @@ class Card(Base):
     A card with no concept still carries a prompt, an answer and the span the answer came from;
     what it cannot do is take part in the spacing schedule, which is a limitation of the
     document rather than of the card.
+
+    The answer is kept twice because it is met twice. ``answer`` is the one the programme says:
+    it opens on a lead that restates the subject (rule RET-04) and spells its numbers out.
+    ``written_answer`` is the source's own sentence, digits and all (rule NUM-06), for anything
+    that shows the card on a screen. It is ``None`` on cards from builds that predate it.
     """
 
     id: str
     concept_id: str | None = None
     subject: str  # what the question is about: a concept's name, or the section's
     prompt: str
-    answer: str
+    answer: str  # as spoken
+    written_answer: str | None = None  # as read on screen
     prompt_type: PromptType = PromptType.RECALL
     difficulty: float = 0.0
     section_id: str | None = None
@@ -276,6 +282,21 @@ class DropRecord(Base):
     text: str = ""
 
 
+class LeftOut(Base):
+    """A passage of the *paper* a profile left out to keep its length (rules DUR-02, COH-05).
+
+    Not a :class:`DropRecord`: that is a beat mimem generated and then cut, and a reader has to be
+    able to tell the two apart.
+    """
+
+    block_ids: list[str]
+    section: str = ""
+    page: int | None = None
+    rule: str
+    reason: str
+    text: str = ""
+
+
 class Script(Base):
     """The canonical plan for one document."""
 
@@ -294,6 +315,7 @@ class Script(Base):
     cards: list[Card] = Field(default_factory=list)
     schedule: list[ScheduledReview] = Field(default_factory=list)
     dropped: list[DropRecord] = Field(default_factory=list)
+    left_out: list[LeftOut] = Field(default_factory=list)
     budget_seconds: float = 0.0
     notes: list[str] = Field(default_factory=list)
     generated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))

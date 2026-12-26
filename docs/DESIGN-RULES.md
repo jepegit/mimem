@@ -97,7 +97,10 @@ accurate.*
 **DUR-02** The whole document has a **duration budget** (default: 1.4x the estimated straight-read
 time of the retained source content). When the plan exceeds it, the planner drops beats in this
 order: analogy → second-order elaboration → optional figure descriptions → non-essential recaps.
-Retrieval beats and glosses are never dropped first. *(planner)*
+Retrieval beats and glosses are never dropped first. The paper's own passages are never dropped to
+meet the budget unless the profile asks for it (`fit_to_budget`, on in `skim`): then the least
+important go first, and each one is listed under `COH-05`. *(planner; the ranking of passages is a
+judgement, not a finding)*
 
 **DUR-03** Difficulty is expressed as **more words, more repetition and longer pauses**, never as a
 speech-rate change. *(KB §2.4; planner)*

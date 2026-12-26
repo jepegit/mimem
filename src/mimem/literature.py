@@ -266,7 +266,7 @@ def search(
         try:
             found.extend(_SEARCHERS[source](result.query, config, fetch, limit))
         except (OSError, ValueError) as exc:
-            result.failures[source] = _reason(exc)
+            result.failures[source] = _reason(exc) + _credentials_hint(source, config, exc)
     result.papers = merge(found)
     return result
 
@@ -386,6 +386,24 @@ def _json(body: bytes) -> dict[str, Any]:
     if not isinstance(data, dict):
         raise ValueError("the answer was not a JSON object")
     return data
+
+
+def _credentials_hint(source: str, config: SearchConfig, exc: BaseException) -> str:
+    """What to check when an index refuses us and we sent it something you saved.
+
+    OpenAlex answers a contact address it does not accept with a bare 403, so the search looked
+    broken when the fix was one field in Settings. Says "may", because a refusal does not say why.
+    """
+    if not isinstance(exc, urllib.error.HTTPError) or exc.code not in (401, 403):
+        return ""
+    sent = []
+    if source == OPENALEX and config.openalex_key:
+        sent.append("OpenAlex key")
+    if source == OPENALEX and config.contact_email:
+        sent.append("contact email")
+    if source == SEMANTIC_SCHOLAR and config.semantic_scholar_key:
+        sent.append("Semantic Scholar key")
+    return f". It may not accept your {' or '.join(sent)}: check Settings" if sent else ""
 
 
 def _reason(exc: BaseException) -> str:

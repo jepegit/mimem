@@ -35,7 +35,7 @@ from mimem.fieldreport import write_field_report
 from mimem.llm import Cached, Client
 from mimem.llm.cost import BudgetExceededError
 from mimem.llm.providers import make_live_client
-from mimem.pipeline import BuildResult, build_all
+from mimem.pipeline import STAGES, BuildResult, build_all
 from mimem.recap import RECAP_DIR, BriefError, write_recap
 from mimem.speak import EngineOptions, SpeechChunk, create, speak_programme, speech_chunks
 from mimem.web.keys import ELEVENLABS
@@ -152,6 +152,21 @@ class Job:
     def stage(self, name: str) -> str | None:
         """The outcome of ``name``, or ``None`` if it has not finished."""
         return next((s["outcome"] for s in self.stages if s["name"] == name), None)
+
+    def fail_current_stage(self) -> None:
+        """Mark the pipeline stage that was running when the build stopped.
+
+        Stages report only when they finish, so the one that raised had said nothing and the page
+        showed a failed build with every step merely pending.
+        """
+        current = next((name for name in STAGES if self.stage(name) is None), None)
+        if current is not None:
+            self.stages.append({"name": current, "outcome": "failed", "at": now()})
+
+    @property
+    def has_result(self) -> bool:
+        """Whether the build got as far as a script, so that there is a result to open."""
+        return self.minutes is not None
 
     def to_json(self) -> str:
         return json.dumps(asdict(self), indent=2, ensure_ascii=False) + "\n"
@@ -405,6 +420,7 @@ class JobRunner:
             # Stage 6 stops the whole build at the cap rather than degrading -- the CLI's
             # `--budget` behaves the same way -- so say which knob to turn.
             job.status = "failed"
+            job.fail_current_stage()
             job.error = (
                 f"the Claude call cap was reached ({exc}). Upload again with a higher "
                 "“Most Claude calls”, or with AI off."
@@ -412,6 +428,7 @@ class JobRunner:
         except Exception as exc:
             log.exception("build %s failed", job.id)
             job.status = "failed"
+            job.fail_current_stage()
             job.error = f"{type(exc).__name__}: {exc}"
         job.activity = ""
         job.finished = now()

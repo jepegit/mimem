@@ -271,6 +271,20 @@ def test_an_unreadable_document_fails_with_the_reason(tmp_path: Path) -> None:
     assert "Failed." in c.get(f"/jobs/{job_id}").text
 
 
+def test_a_failed_build_shows_which_step_failed_and_offers_no_result(tmp_path: Path) -> None:
+    broken = tmp_path / "broken.pdf"
+    broken.write_bytes(b"%PDF-1.4 this is not really a pdf")
+    c = client(tmp_path / "data")
+    job_id = build(c, broken)
+    job = JobStore(tmp_path / "data").load(job_id)
+    assert job.stage("ingest") == "failed"
+    assert job.stage("clean") is None
+    page = c.get(f"/jobs/{job_id}").text
+    assert "Open the result" not in page
+    assert 'id="retry-link"' in page
+    assert "The programme is complete" not in c.get(f"/programmes/{job_id}").text
+
+
 # -- the field report ----------------------------------------------------------------------------
 
 

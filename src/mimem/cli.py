@@ -91,6 +91,9 @@ app = typer.Typer(
     help="Convert your library into audio that is designed for remembering.",
     no_args_is_help=True,
     add_completion=False,
+    # The docstrings wrap at 100 columns, and the default mode keeps every one of those breaks: in
+    # an 80-column terminal the help broke mid-sentence. Markdown treats a single break as a space.
+    rich_markup_mode="markdown",
 )
 
 # Before any command runs, so a key written in a `.env` is there when the SDK looks for it in
@@ -133,6 +136,13 @@ def _read_document(path: Path) -> Document:
     try:
         return Document.from_json(path.read_bytes())
     except Exception as exc:
+        if path.is_file() and path.suffix.lower() in available_extensions():
+            # The paper itself, where its IR was wanted. The parser's own message for this is
+            # "Invalid JSON: expected value at line 1", which names nothing anyone can act on.
+            _fail(
+                f"{path} is a source document, and this command reads mimem's own JSON. Run "
+                f"`mimem ingest {path}` first, or give the doc.ir.json from a build directory."
+            )
         _fail(f"{path} is not a mimem document: {exc}")
         raise  # unreachable, keeps type checkers happy
 
@@ -222,6 +232,12 @@ def profiles() -> None:
     table = Table("profile", "wpm", "duration x", "prompts/segment", "repeats", "numbers")
     for path in sorted(settings.profiles_dir.glob("*.yaml")):
         p = load_profile(path.stem, settings)
+        if p.brief_minutes is not None:
+            # A brief has a length of its own, and no questions or returning ideas. The fields for
+            # those still hold their defaults, which made it look the same as `study`.
+            minutes = f"{p.brief_minutes:g} min"
+            table.add_row(p.name, f"{p.wpm:.0f}", minutes, "0", "-", p.numeric_fidelity.value)
+            continue
         table.add_row(
             p.name,
             f"{p.wpm:.0f}",
@@ -893,6 +909,8 @@ def _ask_in_terminal(card: dict[str, object], number: int, total: int) -> Attemp
 
 
 def _print_recall_summary(log: RecallLog) -> None:
+    from rich.markup import escape
+
     rows = log.summary()
     if not rows:
         console.print(f"no answers recorded yet in {log.path}")
@@ -900,7 +918,7 @@ def _print_recall_summary(log: RecallLog) -> None:
     table = Table("paper", "profile", "since heard", "answers", "right", "partly")
     for row in rows:
         table.add_row(
-            str(row["doc_id"]),
+            escape(log.title_of(row["doc_id"]) or row["doc_id"]),
             str(row["profile"] or ""),
             str(row["delay"]),
             str(row["answers"]),

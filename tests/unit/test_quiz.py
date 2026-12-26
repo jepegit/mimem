@@ -262,7 +262,7 @@ def test_quiz_summary_and_errors(tmp_path: Path) -> None:
     runner.invoke(app, ["quiz", str(programme), "--db", str(db), "--heard", "now"], input="\nr\n")
     table = runner.invoke(app, ["quiz", "--summary", "--db", str(db)])
     assert table.exit_code == 0
-    assert "d_test" in table.stdout
+    assert load_programme(programme).title in table.stdout
     assert "same day" in table.stdout
 
     assert runner.invoke(app, ["quiz", "--db", str(db)]).exit_code == 1
@@ -281,3 +281,24 @@ def test_quiz_runs_on_a_real_build(paper_pdf: Path, tmp_path: Path) -> None:
     )
     assert result.exit_code == 0, result.stdout
     assert "1 right, 0 partly, 1 wrong of 2 graded" in result.stdout
+
+
+def test_the_summary_names_the_paper(tmp_path: Path) -> None:
+    db = tmp_path / "r.sqlite"
+    programme = _write_programme(tmp_path / "p", n_cards=1)
+    title = load_programme(programme).title
+    runner.invoke(app, ["quiz", str(programme), "--db", str(db), "--heard", "now"], input="\nr\n")
+    with RecallLog(db) as log:
+        assert log.title_of("d_test") == title
+        assert log.title_of("d_never_quizzed") is None
+
+
+def test_a_directory_that_now_holds_another_paper_does_not_lend_its_title(tmp_path: Path) -> None:
+    db = tmp_path / "r.sqlite"
+    programme = _write_programme(tmp_path / "p", n_cards=1)
+    runner.invoke(app, ["quiz", str(programme), "--db", str(db), "--heard", "now"], input="\nr\n")
+    _write_programme(tmp_path / "p", n_cards=1, doc_id="d_other")
+    with RecallLog(db) as log:
+        assert log.title_of("d_test") is None
+    table = runner.invoke(app, ["quiz", "--summary", "--db", str(db)])
+    assert "d_test" in table.stdout

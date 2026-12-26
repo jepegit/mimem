@@ -321,6 +321,24 @@ class RecallLog:
             )
         return Recorded(str(card["id"]), grade, response_seconds, since)
 
+    def title_of(self, doc_id: str) -> str | None:
+        """The paper's title, read from the build directory it was last quizzed from.
+
+        Looked up rather than logged, so that logs written before this existed get titles too.
+        ``None`` if that directory has gone, or now holds a different paper: directories get
+        rebuilt into, and a wrong title is worse than an id.
+        """
+        row = self.connection.execute(
+            "SELECT programme FROM sessions WHERE doc_id = ? ORDER BY id DESC LIMIT 1", (doc_id,)
+        ).fetchone()
+        if row is None:
+            return None
+        try:
+            programme = load_programme(Path(row["programme"]))
+        except (OSError, QuizError):
+            return None
+        return programme.title if programme.doc_id == doc_id else None
+
     def summary(self) -> list[dict[str, Any]]:
         """Answers per paper, profile and delay, with the share graded right.
 

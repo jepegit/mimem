@@ -208,8 +208,9 @@ few new ones. Answer in your head, reveal the answer, then say whether you had i
 pushes the card further out; a wrong one brings it back tomorrow. The top of the page shows your
 totals, accuracy and what is due today. Answers are kept in `reviews.jsonl` in the data
 directory, in the same format as the [assistant](assistant.md)'s log. The terminal command
-[`mimem quiz`](../reference/cli.md#quiz) keeps its own log, so answers there do not change what is
-due here.
+[`mimem quiz`](../reference/cli.md#quiz) keeps its own log. Answers there count here too when
+`--db` puts that log in the data directory. In Docker the data directory is inside a volume, so they
+do not.
 
 **Settings** (`/settings`). The same checks as `mimem doctor`: Claude, Piper and ffmpeg, each with
 the exact fix if it is missing, plus the engine, voice and data directory in use. Under **Keys** you

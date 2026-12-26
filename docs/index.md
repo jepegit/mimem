@@ -116,6 +116,6 @@ hears them.
     Document in, audio out is built and tested: mimem writes the script, voices it, and plays it
     in [the app](listening/app.md). Review across sessions works in a first version: the app and
     the [assistant](listening/assistant.md) bring question cards back when they are due, and
-    [`mimem quiz`](reference/cli.md#quiz) logs what you recall. Still missing is one scheduler
-    behind all of them, and any evidence yet that listeners remember more. See the
+    [`mimem quiz --due`](reference/cli.md#quiz) asks them on the command line by the same rule.
+    Still missing is any evidence yet that listeners remember more. See the
     [plan](PLAN-part1.md) for how it got here.

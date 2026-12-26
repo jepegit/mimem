@@ -183,7 +183,7 @@ If you are not sure whether an idea is welcome, it is. Open an issue and ask.
 ## Where it is up to
 
 Document in, audio out is built, and so is an app that plays it. Review across sessions works in a
-first version. One scheduler behind the app, the assistant and `mimem quiz` is not built yet.
+first version: the app, the assistant and `mimem quiz --due` decide what is due by the same rule.
 
 | | |
 |---|---|

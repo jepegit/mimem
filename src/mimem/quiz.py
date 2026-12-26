@@ -10,13 +10,14 @@ is a dataset that will be queried -- "accuracy by profile at seven days" is one 
 page of Python over JSON lines. The file is still a single file under the workspace, readable with
 any SQLite browser.
 
-**The log records more than anything here uses.** No scheduler reads it yet. It keeps what an
+**The log records more than anything here uses.** :mod:`mimem.schedule` reads only the card, the
+time and the grade. The log keeps what an
 FSRS- or SM-2-style scheduler needs (card, timestamp, a graded answer, how long the answer took,
 how long since you heard the programme) and what the N-of-1 comparison needs (profile, listener,
 concept, prompt type, difficulty), so that a scheduler can be fitted to real answers later rather
 than guessed at now. That is the same commitment the assistant's ``reviews.jsonl`` makes
-(:mod:`mimem.assistant.review`); the two logs are separate for now, and merging them is a
-decision for when the scheduler is built.
+(:mod:`mimem.assistant.review`); the two stay separate files, and :mod:`mimem.schedule` joins them
+when it reads them.
 
 **An unknown delay is stored as unknown.** The delay since listening is the variable the whole
 comparison turns on, and mimem cannot know when you listened unless you say. Without ``--heard``

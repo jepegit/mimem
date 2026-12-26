@@ -11,7 +11,8 @@
     <dt>Accuracy</dt><dd id="accuracy">{% if status.accuracy is none %}no answers yet{% else %}{{ (status.accuracy * 100) | round | int }}%{% endif %}</dd>
     <dt>Due today</dt><dd id="due-now">{{ status.due_now }}</dd>
   </dl>
-  <p class="hint">{{ total_cards }} cards across your programmes; {{ counts.due }} due for review, {{ counts.new }} not seen yet.</p>
+  <p class="hint">{{ total_cards }} cards across your programmes; {{ counts.due }} due for review, {{ counts.new }} not seen yet.{% if status.from_quiz %} <span id="from-quiz">{{ status.from_quiz }} of the answers were given in <code>mimem quiz</code>.</span>{% endif %}</p>
+  {% if status.quiz_log_problem %}<p class="banner info" role="status" id="quiz-log-problem">Answers from <code>mimem quiz</code> are not counted: {{ status.quiz_log_problem }}</p>{% endif %}
 </section>
 
 {% if graded %}<p class="banner info" role="status">Recorded. That card comes back on {{ graded }}.</p>{% endif %}

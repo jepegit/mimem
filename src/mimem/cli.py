@@ -1507,6 +1507,12 @@ def _print_script_summary(script: Script, profile: Profile) -> None:
     )
     for note in script.notes[:3]:
         console.print(f"  [yellow]note[/] {note}", style="dim")
+    if script.left_out:
+        console.print(
+            f"  {len(script.left_out)} of the paper's passages left out to fit; they are listed "
+            "in study.md",
+            style="dim",
+        )
     if script.dropped:
         console.print(f"  {len(script.dropped)} beats cut to fit the budget", style="dim")
 

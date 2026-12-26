@@ -365,3 +365,11 @@ def test_a_build_without_audio_does_not_say_ready_to_play(tmp_path: Path) -> Non
     page = app.get(f"/jobs/{job_id}").text
     assert "Finished, but without audio" in page and "no voice" in page
     assert "Ready to play" not in page
+
+
+def test_a_skims_page_lists_what_was_left_out(tmp_path: Path) -> None:
+    app = client(tmp_path)
+    long_enough = PAPER.with_name("synthetic-sensor-paper.md")
+    page = app.get(f"/programmes/{build(app, long_enough, profile='skim')}").text
+    assert 'id="left-out"' in page
+    assert "Nothing was cut" not in page

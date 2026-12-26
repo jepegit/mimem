@@ -1,6 +1,6 @@
-This is Interphase repair limits silicon anode life. It's by A. Researcher. Here's the problem they set out. Electrolyte decomposition at the negative electrode leads to the formation of a solid electrolyte interphase, or SEI, which passivates the surface and limits further reduction. By the end you should be able to say what solid electrolyte interphase are, and why they matter. It'll take about six minutes.
+This is Interphase repair limits silicon anode life. It's by A. Researcher. Here's the problem they set out from. Electrolyte decomposition at the negative electrode leads to the formation of a solid electrolyte interphase, or SEI, which passivates the surface and limits further reduction. By the end you should be able to say what solid electrolyte interphase are, and why they matter. It'll take about six minutes.
 
-Before we start, here are three questions to hold on. You're not meant to know the answers yet. First. What does solid electrolyte interphase mean?
+Before we start, here are three questions to hold on to. You're not meant to know the answers yet. First. What does solid electrolyte interphase mean?
 
 Second. What did the paper say explains solid electrolyte interphase?
 

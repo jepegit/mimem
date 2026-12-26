@@ -168,10 +168,16 @@
 
 <section aria-labelledby="cut-h">
   <h2 id="cut-h">What was cut, and why</h2>
+  {% if left_out %}
+  <details id="left-out">
+    <summary>{{ left_out | length }} passage(s) of the paper left out to keep this short</summary>
+    <ul>{% for p in left_out %}<li>{% if p.section %}<strong>{{ p.section }}</strong>{% endif %}{% if p.page %} (p{{ p.page }}){% endif %}: {{ p.text[:160] }}{% if p.text | length > 160 %}…{% endif %}</li>{% endfor %}</ul>
+  </details>
+  {% endif %}
   {% if dropped %}
   <p>{{ dropped | length }} beat(s) cut to fit the time budget:</p>
   <ul>{% for d in dropped %}<li><strong>{{ d.beat_type }}</strong> ({{ d.rule }}): {{ d.reason }}{% if d.text %} — “{{ d.text[:160] }}”{% endif %}</li>{% endfor %}</ul>
-  {% else %}
+  {% elif not left_out %}
   <p>Nothing was cut to fit the time budget.</p>
   {% endif %}
   {% if notes %}<ul>{% for n in notes %}<li>{{ n }}</li>{% endfor %}</ul>{% endif %}

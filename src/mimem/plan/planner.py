@@ -46,10 +46,12 @@ from mimem.ir import (
 )
 from mimem.plan import beats as make
 from mimem.plan.budget import budget_seconds, enforce
+from mimem.plan.condense import least_worth_first, records, without
 from mimem.plan.exposure import COUNTED_FORMS, exposure_log, spaced
 from mimem.plan.review import interleave
 from mimem.plan.spacing import Request, Slot, repetitions_for, schedule
 from mimem.plan.support import (
+    MIN_SECTION_WORDS,
     Support,
     SupportPool,
     best_sentence,
@@ -62,13 +64,6 @@ from mimem.verbalize.cohesion import unresolved_opening
 
 #: Prequestions: two to four per document (rule PRQ-01), whatever the profile asks for.
 PREQUESTION_BOUNDS = (2, 4)
-
-#: A group of retained blocks shorter than this is a fragment, not a section: it is folded into
-#: the section above it. Rule STR-06 gives every section a recap and a question, and a heading
-#: with twenty words under it can support neither -- on a real paper this produced a "section"
-#: called "ES" with no concept in it at all. Sized just under the shortest segment a profile
-#: asks for, so that a section is always at least one real segment.
-MIN_SECTION_WORDS = 60
 
 #: How many passes the spacing repair may take before it gives up and reports instead.
 MAX_REPAIR_PASSES = 4
@@ -101,7 +96,69 @@ def plan(
     if profile.brief_minutes is not None:
         # Planned here it would be the whole paper read aloud, and called a brief.
         raise ValueError("a brief is not planned: use `mimem build --llm -p brief`")
+    # Decided once, on the whole document. The style is recognised by counting markers, and a
+    # document with passages left out could fall under the count and have them read aloud.
     superscripts = uses_superscript_citations(doc)
+    script = _plan(doc, registry, profile, listener, superscripts=superscripts)
+    if not profile.fit_to_budget or script.est_seconds <= script.budget_seconds:
+        return script
+    return _plan_to_fit(doc, registry, profile, listener, script, superscripts=superscripts)
+
+
+def _plan_to_fit(
+    doc: Document,
+    registry: ConceptRegistry,
+    profile: Profile,
+    listener: Listener | None,
+    whole: Script,
+    *,
+    superscripts: bool,
+) -> Script:
+    """Leave out as few passages as bring the programme inside its budget (rule DUR-02).
+
+    Found by planning again, not by adding up what was removed: a passage takes its segment's
+    prompt, answer and transition with it, so its own length says little about what it saves. A
+    plan costs well under a second and the search needs about eight.
+
+    The budget stays the whole paper's. Taken from what is left, it would shrink with every cut
+    and never be met.
+    """
+    budget = whole.budget_seconds
+    order = least_worth_first(doc, registry)
+
+    def attempt(count: int) -> Script:
+        reduced = without(doc, order[:count])
+        script = _plan(
+            reduced, registry, profile, listener, superscripts=superscripts, budget=budget
+        )
+        script.left_out = records(doc, order[:count], budget)
+        return script
+
+    # One passage always stays: a programme of nothing but scaffolding is not a short skim.
+    low, high = 1, len(order) - 1
+    if high < low:
+        return whole
+    best = attempt(high)
+    while low < high:
+        middle = (low + high) // 2
+        script = attempt(middle)
+        if script.est_seconds <= budget:
+            best, high = script, middle
+        else:
+            low = middle + 1
+    return best
+
+
+def _plan(
+    doc: Document,
+    registry: ConceptRegistry,
+    profile: Profile,
+    listener: Listener | None,
+    *,
+    superscripts: bool,
+    budget: float | None = None,
+) -> Script:
+    """One pass of the planner. ``budget`` overrides the one worked out from ``doc``."""
     factory = make.BeatFactory(profile, listener, strip_superscripts=superscripts)
     concepts = dict(registry.concepts)
     ctx = _Context(
@@ -180,6 +237,8 @@ def plan(
         profile.duration_multiplier,
         profile.duration_floor_seconds,
     )
+    if budget is not None:
+        script.budget_seconds = budget
     enforce(
         script,
         script.budget_seconds,

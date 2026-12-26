@@ -297,6 +297,7 @@ def create_app(settings: WebSettings | None = None) -> FastAPI:
             figures=results.figures(directory, script, doc),
             lines=results.script_lines(script) if script else [],
             dropped=manifest.get("dropped", []),
+            left_out=manifest.get("left_out", []),
             notes=manifest.get("notes", []),
             degraded=results.degraded(manifest),
             elaboration=manifest.get("elaboration"),

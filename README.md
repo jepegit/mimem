@@ -182,37 +182,44 @@ If you are not sure whether an idea is welcome, it is. Open an issue and ask.
 
 ## Where it is up to
 
-Part 1 — document in, audio out — is built. Part 2 — playback and review across sessions — is not.
+Document in, audio out is built, and so is an app that plays it. Review across sessions works in a
+first version. One scheduler behind the app, the assistant and `mimem quiz` is not built yet.
 
 | | |
 |---|---|
 | ✅ **M0–M2** | Ingest, clean, triage, and deterministic verbalizers. Nothing unspeakable survives. |
 | ✅ **M3** | Concepts scored by difficulty × importance, shifted by what you already know. |
-| ✅ **M4** | The planner: segments, questions, pauses, the spacing scheduler, four artefacts. |
+| ✅ **M4** | The planner: segments, questions, pauses, the spacing scheduler, five artefacts. |
 | ✅ **M5** | The optional elaboration layer, and the grounding gate that makes it trustable. |
 | ✅ **M6** | The complete lint suite, and an evaluation harness — the first time any of this gets *measured* rather than argued from the literature. |
 | ✅ **M7** | The hand-off to a speech engine. `mimem build paper.pdf --speak sapi` ends in a WAV you can play. |
 | ✅ **M8** | Reach: one adapter for every OpenAI-shaped server, hosted or local, and `mimem doctor` to say what your machine can actually get to. |
 | ✅ **M9** | Both paths: the deterministic pipeline runs as the *control*, not the fallback, and `mimem compare` says what a model was actually worth. |
 | ✅ **M10–M12** | Rule enforcement and the rules a critic pass found; more voices, including ElevenLabs, and MP3 when `ffmpeg` is there. |
+| ✅ **Assistant** | Claude Desktop or ChatGPT builds the programme, writes the explanations and quizzes you. No API key. |
+| ✅ **App** | `mimem serve` or Docker: upload, build, listen, study, with Claude through your own subscription if you want it. Includes **Find papers**, a two-to-three-minute **recap**, and the five-minute `brief` profile. |
+| ✅ **Figures** | Cut from the PDF and shown as the programme reaches them. Having Claude describe them aloud is experimental. |
+| 🌱 **Review** | Due cards in the app and the assistant, and `mimem quiz` with a log of what you recalled. First version. |
 
-Two things you should know before trusting it. The **live API adapter has never been run** (there
-was no key in the environment it was written in). And the evaluation that now exists is the
-mechanical layer only — it measures whether the output still has the properties the design asks
-for, *not* whether anyone learned anything; the layers that would answer that need a model and
-then people. Both are written down in [the plan](docs/PLAN-part1.md).
+Two things you should know before trusting it. The **Anthropic API adapter has never been run
+against a real key** (there was none in the environment it was written in); the Claude Code route,
+which the app uses, has been run live. And the evaluation that now exists is the mechanical layer
+only — it measures whether the output still has the properties the design asks for, *not* whether
+anyone learned anything; the layers that would answer that need a model and then people. Both are written down in [the plan](docs/PLAN-part1.md).
 
 `mimem doctor` will tell you which of those paths your machine can currently take, and
 [Using a model](https://jepegit.github.io/mimem/ai/) explains each one — including everything
 that works with no key at all, which is most of it.
 
-A third, smaller one: the **corpus is one document**. That is enough to catch a verbalizer
-regression and not enough to measure spacing, which is why the harness now records how many
-concepts each spacing number was averaged over.
+A third, smaller one: the **committed evaluation corpus is two short synthetic documents**. That is
+enough to catch a verbalizer regression and not enough to measure spacing, which is why the harness
+now records how many concepts each spacing number was averaged over.
 
-What the measuring found immediately, on mimem's own output: **no term is ever defined unless you
-turn the elaboration layer on**, and **half the recurring concepts have gaps that shrink rather
-than grow**. Neither breaks a rule. Both are now numbers in a file that CI watches.
+What the measuring found first, on mimem's own output, was that no term was ever defined unless
+the elaboration layer was on, and that half the recurring concepts had gaps that shrank rather than
+grew. Today **most terms still go undefined without a model** (18% of concepts get a definition in
+one document, none in the other), and **the gaps can't be judged**: no concept in this corpus comes
+back often enough to have two gaps to compare. Both are numbers in a file that CI watches.
 
 ---
 

@@ -68,6 +68,7 @@ from mimem.recap import write_recap
 from mimem.render import narrate as run_narrate
 from mimem.render import render as run_render
 from mimem.render import render_audio
+from mimem.schedule import DueCards, due_cards
 from mimem.speak import (
     ENGINES,
     AudioError,
@@ -911,6 +912,28 @@ def _print_recall_summary(log: RecallLog) -> None:
     console.print(f"[dim]{log.path}[/]")
 
 
+def _print_due(picked: DueCards) -> None:
+    """What is due, and which answers that was worked out from."""
+    console.print(f"{picked.due} due, {picked.new} new; asking {len(picked.programme.cards)}")
+    study = (
+        f"{picked.study_answers} in {picked.reviews_path}"
+        if picked.reviews_found
+        # Said, because the app in Docker keeps its log where this command cannot see it.
+        else f"none found at {picked.reviews_path}"
+    )
+    console.print(
+        f"[dim]from {picked.quiz_answers} quiz answers; Study page and assistant: {study}[/]",
+        soft_wrap=True,
+    )
+    if not picked.programme.cards:
+        when = (
+            f"; next card {picked.next_due_at.astimezone():%Y-%m-%d %H:%M}"
+            if picked.next_due_at
+            else ""
+        )
+        console.print(f"nothing is due{when}")
+
+
 @app.command()
 def quiz(
     programme: Annotated[
@@ -925,11 +948,23 @@ def quiz(
         ),
     ] = None,
     count: Annotated[
-        int | None, typer.Option("--count", "-n", min=1, help="ask only the first N cards")
+        int | None,
+        typer.Option("--count", "-n", min=1, help="ask only the first N cards (--due: default 10)"),
     ] = None,
+    due: Annotated[
+        bool,
+        typer.Option("--due", help="ask only the cards due for review now, then a few new ones"),
+    ] = False,
     db: Annotated[
         Path | None,
         typer.Option("--db", help="the recall log (default $MIMEM_WORKSPACE/recall.sqlite)"),
+    ] = None,
+    reviews: Annotated[
+        Path | None,
+        typer.Option(
+            "--reviews",
+            help="with --due: the Study page's log (default reviews.jsonl beside the recall log)",
+        ),
     ] = None,
     summary: Annotated[
         bool, typer.Option("--summary", help="show recall by paper and delay, and ask nothing")
@@ -939,7 +974,10 @@ def quiz(
 
     Type your answer (or just press Enter), see the reference answer, and grade yourself. Every
     graded answer goes into a local SQLite file with the time since you listened, so that over
-    many papers you can see your own recall a day and a week later. Nothing is scheduled yet.
+    many papers you can see your own recall a day and a week later.
+
+    With --due, only the cards due for review are asked. That counts your answers here and on the
+    Study page or to the assistant, and changes neither log.
     """
     log_path = db or default_db_path()
     try:
@@ -954,6 +992,9 @@ def quiz(
         if programme is None:
             _fail("give a build directory to quiz on, or --summary")
             return
+        if reviews is not None and not due:
+            _fail("--reviews only does something with --due")
+            return
         try:
             loaded = load_programme(programme)
             heard_at = parse_heard(heard, datetime.now(UTC)) if heard else None
@@ -962,6 +1003,18 @@ def quiz(
             return
 
         console.print(f"[bold]{loaded.title}[/]  {len(loaded.cards)} cards")
+        if due:
+            try:
+                picked = due_cards(loaded, log, reviews_path=reviews, count=count)
+            except QuizError as exc:
+                _fail(str(exc))
+                return
+            _print_due(picked)
+            if not picked.programme.cards:
+                if heard_at is not None:
+                    log.record_listen(loaded, heard_at, datetime.now(UTC))
+                return
+            loaded = picked.programme
         result = run_quiz(loaded, log, _ask_in_terminal, heard_at=heard_at, count=count)
 
     console.print()

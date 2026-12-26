@@ -11,9 +11,18 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
 from mimem.ir import BeatType, Script
 from mimem.lint import lint
-from mimem.render import render, render_audio, render_cards, render_manifest, render_study
+from mimem.render import (
+    answer_on_screen,
+    render,
+    render_audio,
+    render_cards,
+    render_manifest,
+    render_study,
+)
 
 
 def test_the_audio_track_is_only_what_gets_said(interphase_script: Script) -> None:
@@ -68,6 +77,25 @@ def test_cards_carry_everything_part_two_needs(interphase_script: Script) -> Non
             "recall",
         }
         assert card["spans"]  # rule RET-05: the source of the answer
+
+
+def test_cards_json_carries_both_forms_of_the_answer(interphase_script: Script) -> None:
+    for card in json.loads(render_cards(interphase_script))["cards"]:
+        assert card["answer"].startswith("Here's the answer about")
+        assert card["written_answer"]
+        assert not card["written_answer"].startswith("Here's the answer about")
+
+
+def test_the_screen_gets_the_written_answer() -> None:
+    card = {"answer": "It fell by five percent.", "written_answer": "It fell by 5 %."}
+    assert answer_on_screen(card) == "It fell by 5 %."
+
+
+@pytest.mark.parametrize("written", [{}, {"written_answer": None}, {"written_answer": ""}])
+def test_a_card_from_an_older_build_still_shows_its_answer(written: dict[str, str | None]) -> None:
+    """Programmes built before ``written_answer`` existed are still on people's disks."""
+    card = {"answer": "It fell by five percent.", **written}
+    assert answer_on_screen(card) == "It fell by five percent."
 
 
 def test_the_manifest_is_the_audit_trail(interphase_script: Script) -> None:

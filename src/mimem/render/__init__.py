@@ -3,6 +3,7 @@
 from mimem.render.artefacts import (
     AUDIO_TXT_FILE,
     Artefacts,
+    answer_on_screen,
     render,
     render_audio,
     render_audio_txt,
@@ -16,6 +17,7 @@ __all__ = [
     "AUDIO_TXT_FILE",
     "Artefacts",
     "Narration",
+    "answer_on_screen",
     "narrate",
     "render",
     "render_audio",

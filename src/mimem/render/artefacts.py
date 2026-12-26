@@ -177,6 +177,17 @@ def render_study(script: Script, doc: Document | None = None) -> str:
         out.append("\n## Review\n")
         out.extend(_study_beat(b, images) for b in script.review)
 
+    if script.left_out:
+        out.append("\n## Left out of this programme\n")
+        out.append(
+            "The paper says these too. They were ranked least important and left out to keep the "
+            "programme to its length (rules DUR-02, COH-05).\n"
+        )
+        for passage in script.left_out:
+            page = f" (p{passage.page})" if passage.page else ""
+            where = f"*{passage.section}*{page}: " if passage.section else ""
+            out.append(f"- {where}{' '.join(passage.text.split())}")
+
     if script.dropped:
         out.append("\n## Cut to fit the duration budget\n")
         out.append(
@@ -427,6 +438,7 @@ def render_manifest(
         "figures": _figure_manifest(doc),
         "schedule": [s.model_dump(mode="json") for s in script.schedule],
         "dropped": [d.model_dump(mode="json") for d in script.dropped],
+        "left_out": [p.model_dump(mode="json") for p in script.left_out],
         "notes": script.notes,
         "chunks": chunks,
     }

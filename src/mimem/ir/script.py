@@ -276,6 +276,21 @@ class DropRecord(Base):
     text: str = ""
 
 
+class LeftOut(Base):
+    """A passage of the *paper* a profile left out to keep its length (rules DUR-02, COH-05).
+
+    Not a :class:`DropRecord`: that is a beat mimem generated and then cut, and a reader has to be
+    able to tell the two apart.
+    """
+
+    block_ids: list[str]
+    section: str = ""
+    page: int | None = None
+    rule: str
+    reason: str
+    text: str = ""
+
+
 class Script(Base):
     """The canonical plan for one document."""
 
@@ -294,6 +309,7 @@ class Script(Base):
     cards: list[Card] = Field(default_factory=list)
     schedule: list[ScheduledReview] = Field(default_factory=list)
     dropped: list[DropRecord] = Field(default_factory=list)
+    left_out: list[LeftOut] = Field(default_factory=list)
     budget_seconds: float = 0.0
     notes: list[str] = Field(default_factory=list)
     generated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))

@@ -163,6 +163,10 @@ class Profile(BaseModel):
     #: then cuts the analogy, the emphasis and the callbacks. On a five-minute programme that is
     #: an optimisation nobody asked for, of a quantity nobody is short of.
     duration_floor_seconds: float = 600.0
+    #: Leave out the paper's least important passages when nothing else brings the programme
+    #: inside its budget (:mod:`mimem.plan.condense`). Off, exposition is never cut and an
+    #: over-long plan says so.
+    fit_to_budget: bool = False
     #: Set, the profile is a *brief* of about this many minutes: a model writes it from the
     #: paper (:mod:`mimem.brief`) instead of the planner reading the paper aloud.
     brief_minutes: float | None = Field(default=None, gt=0)

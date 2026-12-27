@@ -11,9 +11,11 @@ import pytest
 
 pytest.importorskip("fastapi")
 
-from web_support import build, client
+from web_support import PAPER, build, client
 
 from mimem.assistant.workspace import Workspace
+from mimem.assistant.workspace import build as assistant_build
+from mimem.config import load_profile
 from mimem.quiz import Attempt, Grade, RecallLog, load_programme, run_quiz
 
 
@@ -53,6 +55,27 @@ def test_grading_a_card_updates_the_status_and_survives_a_restart(tmp_path: Path
     assert (tmp_path / "reviews.jsonl").exists(), "the review log lives in the data directory"
 
 
+def test_a_card_from_a_programme_the_assistant_built_can_be_graded(tmp_path: Path) -> None:
+    """The page asked it, then answering gave a 404: only the app's own builds have a job."""
+    assistant_build(Workspace.open(tmp_path), load_profile("study"), path=str(PAPER))
+    c = client(tmp_path)
+
+    page = c.get("/study").text
+    card_id = _hidden(page, "card_id")
+    form = {
+        "card_id": card_id,
+        "programme_id": _hidden(page, "programme_id"),
+        "concept_id": _hidden(page, "concept_id"),
+        "correct": "yes",
+    }
+    graded = c.post("/study/grade", data=form, follow_redirects=False)
+    assert graded.status_code == 303, graded.text
+
+    after = c.get("/study").text
+    assert '<dd id="answers-recorded">1</dd>' in after
+    assert f'value="{card_id}"' not in after
+
+
 def test_the_study_page_shows_the_written_answer(tmp_path: Path) -> None:
     c = client(tmp_path)
     programme_id = build(c)
@@ -87,6 +110,7 @@ def test_grading_a_card_of_an_unknown_programme_is_refused(tmp_path: Path) -> No
         data={"card_id": "c1", "programme_id": "nope-000000", "correct": "yes"},
     )
     assert response.status_code == 404
+    assert not (tmp_path / "reviews.jsonl").exists(), "a refused answer is not recorded"
 
 
 def test_settings_page_shows_claude_unavailable_with_the_fix(tmp_path: Path) -> None:

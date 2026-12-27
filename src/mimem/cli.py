@@ -936,7 +936,8 @@ def _print_due(picked: DueCards) -> None:
     study = (
         f"{picked.study_answers} in {picked.reviews_path}"
         if picked.reviews_found
-        # Said, because the app in Docker keeps its log where this command cannot see it.
+        # Said, because the app in Docker keeps its log where this command cannot see it,
+        # unless MIMEM_DOCKER_DATA puts it in a folder of the host.
         else f"none found at {picked.reviews_path}"
     )
     console.print(

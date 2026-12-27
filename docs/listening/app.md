@@ -27,7 +27,9 @@ ffmpeg, Node, Claude Code, Piper and one English voice). Later starts take secon
 
 Stop it with ++ctrl+c++, or `docker compose down` if you started it with `docker compose up -d`.
 Your programmes and review answers live in a Docker volume called `mimem-data`, so they survive
-`docker compose down` and a rebuild. `docker compose down -v` deletes them.
+`docker compose down` and a rebuild. `docker compose down -v` deletes them. To let
+[`mimem quiz`](../reference/cli.md#quiz) on the same computer count your answers too, keep them in
+[a folder both can see](#share-answers-with-mimem-quiz) instead.
 
 Speech works with no network once the image is built: the voice is inside it.
 
@@ -63,9 +65,9 @@ Choosing one sends the script's text to ElevenLabs and spends credits. An hour o
 ### Where keys are kept
 
 A key you save in **Settings** takes effect at once and stays after a restart or a rebuild. It is
-in `keys.json` in the data directory (the `mimem-data` volume in Docker), as plain text that only
-the app's own account can read on Linux and macOS. On Windows without Docker, the file has the
-folder's usual permissions. The page shows only a key's last four characters. The contact email
+in `keys.json` in the data directory (in Docker the `mimem-data` volume, or [your own
+folder](#share-answers-with-mimem-quiz)), as plain text that only the app's own account can read on
+Linux and macOS. In a Windows folder, the file has the folder's usual permissions. The page shows only a key's last four characters. The contact email
 for **Find papers** is kept in the same file and shown in full, since it is not a secret.
 
 You can also set `CLAUDE_CODE_OAUTH_TOKEN`, `ELEVENLABS_API_KEY` and the **Find papers**
@@ -73,6 +75,100 @@ settings below in a `.env` file: copy
 `.env.example` to `.env`, fill it in, and run `docker compose up -d`. If a key is in both places,
 the app uses the one from **Settings**. Commands you run yourself, such as `mimem build`, read only
 the environment and `.env`.
+
+### Share answers with `mimem quiz`
+
+The app keeps your answers in `reviews.jsonl`, and [`mimem quiz`](../reference/cli.md#quiz) keeps
+its own in `recall.sqlite`. Each reads the other's file to decide what is due, if both files are in
+one folder. In a Docker volume the app's file is out of the quiz's reach, so give the app a folder
+on your computer. The one to use is `mimem` in your home folder, where the quiz already looks.
+
+**If the app has no programmes yet**, create that folder, add this line to the `.env` file beside
+`compose.yaml` (copy `.env.example` if there is none) with your own user name, and run
+`docker compose up -d`:
+
+```bash
+MIMEM_DOCKER_DATA=C:/Users/you/mimem
+```
+
+**If it has**, move them first, as below. The steps copy, so the volume keeps everything as it was.
+They are for Windows PowerShell, in the repository folder. On macOS and Linux, use `ls` for
+`Get-ChildItem` and `mkdir -p` for `New-Item`, and the same `docker` commands.
+
+1. Look at what the folder holds now. "Cannot find path" is fine: there is no such folder yet.
+
+    ```powershell
+    Get-ChildItem "$HOME\mimem"
+    ```
+
+    If it lists `reviews.jsonl` or `programmes`, the [assistant](assistant.md) keeps its data
+    there, and copying over it could overwrite its answers. Use another folder, such as
+    `mimem-app`, in every step below, and see [Another folder](#another-folder).
+
+2. Wait for any build to finish, then stop the app and copy its data out.
+
+    ```powershell
+    docker compose stop
+    New-Item -ItemType Directory -Force "$HOME\mimem"
+    docker compose cp mimem:/data/. "$HOME\mimem"
+    ```
+
+3. Check that the copy is there: `programmes` has a folder for each paper, and `reviews.jsonl`
+   is present if you have answered anything on the Study page.
+
+    ```powershell
+    Get-ChildItem "$HOME\mimem", "$HOME\mimem\programmes"
+    ```
+
+4. Add the `MIMEM_DOCKER_DATA` line above to `.env`, and start the app.
+
+    ```powershell
+    docker compose up -d --build
+    ```
+
+**Check it works:** the Library lists your papers, and the Study page shows as many answers as
+before. Then quiz yourself on one of the folders step 3 listed. The quiz says how many Study page
+answers it counted, and the Study page then says how many answers came from `mimem quiz`.
+
+```powershell
+uv run mimem quiz "$HOME\mimem\programmes\the-paper" --due
+```
+
+**To go back**, remove the line from `.env` and run `docker compose up -d`. The app uses the volume
+again, as it was when you copied it: answers given since then stay in the folder. Keep the volume
+until you are sure. `docker volume prune -a` deletes it, and so does `docker compose down -v` once
+the line is gone.
+
+Good to know:
+
+- An empty app after this usually means a mistyped path: Docker creates a missing folder without
+  asking. Nothing is lost. Correct the line and run `docker compose up -d` again.
+- Keys saved in **Settings** move too, so `keys.json` is then in that folder as plain text.
+- Use a folder on this computer's own disk, not one that OneDrive or a network drive syncs.
+- Run the quiz on your computer, not in the container, and don't run `mimem serve` on the folder
+  while the Docker app uses it. File locks do not reliably work between Windows and a container,
+  so it matters that only the quiz writes its file. The app only reads it. If it cannot, the Study
+  page says so and goes on with its own answers.
+- On Linux, the folder must be writable by user id 1000, which the app runs as.
+
+#### Another folder
+
+`mimem quiz` looks in `~/mimem` unless `MIMEM_WORKSPACE` says otherwise, so with another folder
+`.env` needs two lines:
+
+```bash
+MIMEM_DOCKER_DATA=C:/Users/you/mimem-app
+MIMEM_WORKSPACE=C:/Users/you/mimem-app
+```
+
+If you have used `mimem quiz` before, copy its answers along before you quiz again:
+
+```powershell
+Copy-Item "$HOME\mimem\recall.sqlite" "$HOME\mimem-app"
+```
+
+The quiz reads `.env` when you run it from the repository folder. The assistant keeps its own
+answers in `~/mimem`, and they are not counted in the app.
 
 ### Commands in the container
 
@@ -209,8 +305,8 @@ pushes the card further out; a wrong one brings it back tomorrow. The top of the
 totals, accuracy and what is due today. Answers are kept in `reviews.jsonl` in the data
 directory, in the same format as the [assistant](assistant.md)'s log. The terminal command
 [`mimem quiz`](../reference/cli.md#quiz) keeps its own log. Answers there count here too when
-`--db` puts that log in the data directory. In Docker the data directory is inside a volume, so they
-do not.
+that log is in the data directory. In Docker, that takes [one setting](#share-answers-with-mimem-quiz);
+without Docker, pass `--db`.
 
 **Settings** (`/settings`). The same checks as `mimem doctor`: Claude, Piper and ffmpeg, each with
 the exact fix if it is missing, plus the engine, voice and data directory in use. Under **Keys** you

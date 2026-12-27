@@ -75,6 +75,11 @@ mimem-data/
     field-report.md field-report.json                          as `mimem field-report` writes them
 ```
 
+`mimem quiz` adds `recall.sqlite` when it uses the same directory. The app only reads that file
+(`mimem.schedule.quiz_reviews`), and only the quiz writes it. Keep it so: in Docker the directory
+may be a Windows folder (`MIMEM_DOCKER_DATA` in `compose.yaml`), where SQLite's locks do not
+reliably cross between the two systems, and two writers could corrupt the file.
+
 Nothing lives only in memory. Point a second app at the same directory and it sees everything
 (check 9). The one exception is the **Find papers** results: the app remembers the last 1000 it
 showed, so **Build this** can post a token rather than a URL. A URL in the form would let any page

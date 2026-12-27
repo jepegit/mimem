@@ -18,6 +18,7 @@ from typing import Annotated
 
 import typer
 from rich.console import Console
+from rich.markup import escape
 from rich.table import Table
 
 from mimem import __version__
@@ -210,7 +211,7 @@ def inspect(
 
     # The facts come from `mimem.explain`, shared with the web app's "inspect ingestion" panel.
     found = inspect_document(doc, profile, show=show)
-    console.print(f"[bold]{found.title}[/]")
+    console.print(f"[bold]{escape(found.title)}[/]")
     console.print("  " + "  ".join(f"{k}={v}" for k, v in found.meta), style="dim")
     console.print(
         f"  straight read of retained prose: [bold]{found.straight_read_minutes:.1f} min[/] "
@@ -569,19 +570,19 @@ def explain(
     if found.written_by:
         console.print(f"  written by: {found.written_by}", style="dim")
     if found.section:
-        console.print(f"  section: {found.section}", style="dim")
+        console.print(f"  section: {escape(found.section)}", style="dim")
     for concept in found.concepts:
         console.print(
-            f"  concept: {concept.canonical} "
+            f"  concept: {escape(concept.canonical)} "
             f"(difficulty {concept.difficulty:.2f}, importance {concept.importance:.2f})",
             style="dim",
         )
-    console.print(f"\n{found.text}\n")
+    console.print(f"\n{escape(found.text)}\n")
 
     for source in found.sources:
         console.print(f"[bold]source[/] {source.where}", style="dim")
         if source.text is not None:
-            console.print(f"  {source.text}")
+            console.print(f"  {escape(source.text)}")
         elif doc is not None:
             # With no sibling IR at all the CLI has always printed just the locator.
             console.print(f"  ({source.missing})", style="dim")
@@ -885,8 +886,6 @@ _GRADE_KEYS = {"r": Grade.RIGHT, "p": Grade.PARTIAL, "w": Grade.WRONG}
 
 def _ask_in_terminal(card: dict[str, object], number: int, total: int) -> Attempt | None:
     """One card: question, your answer, the reference answer, your grade."""
-    from rich.markup import escape
-
     console.print(f"\n[bold]{number}/{total}[/]  [dim]{escape(str(card.get('subject') or ''))}[/]")
     console.print(escape(str(card["prompt"])))
     started = time.monotonic()
@@ -910,8 +909,6 @@ def _ask_in_terminal(card: dict[str, object], number: int, total: int) -> Attemp
 
 
 def _print_recall_summary(log: RecallLog) -> None:
-    from rich.markup import escape
-
     rows = log.summary()
     if not rows:
         console.print(f"no answers recorded yet in {log.path}")
@@ -1020,7 +1017,7 @@ def quiz(
             _fail(str(exc))
             return
 
-        console.print(f"[bold]{loaded.title}[/]  {len(loaded.cards)} cards")
+        console.print(f"[bold]{escape(loaded.title)}[/]  {len(loaded.cards)} cards")
         if due:
             try:
                 picked = due_cards(loaded, log, reviews_path=reviews, count=count)
@@ -1373,8 +1370,6 @@ def serve(
 
         from mimem.web import WebSettings, create_app
     except ImportError as exc:
-        from rich.markup import escape
-
         # Escaped: rich reads "[web]" as a style tag and printed `pip install "mimem"`.
         _fail(
             escape(
@@ -1681,13 +1676,13 @@ def _print_outline(found: Inspection) -> None:
         indent = "  " * (h.level - 1)
         role = f"  [dim]<{h.role}>[/]" if h.role else ""
         page = f" [dim]p{h.page}[/]" if h.page else ""
-        console.print(f"  {indent}{h.text}{role}{page}")
+        console.print(f"  {indent}{escape(h.text)}{role}{page}")
 
 
 def _print_sample(found: Inspection) -> None:
     console.print("[bold]sample[/]")
     for label, text in found.sample:
-        console.print(f"  [dim]{label}[/] {text}")
+        console.print(f"  [dim]{escape(label)}[/] {escape(text)}")
 
 
 def _print_diagnostics(doc: Document) -> None:
@@ -1700,7 +1695,8 @@ def _print_diagnostics(doc: Document) -> None:
     }
     for d in doc.diagnostics:
         where = f" (p{d.page})" if d.page else ""
-        console.print(f"  [{d.stage}] {d.code}: {d.message}{where}", style=styles[d.level])
+        line = escape(f"[{d.stage}] {d.code}: {d.message}{where}")
+        console.print(f"  {line}", style=styles[d.level])
 
 
 if __name__ == "__main__":  # pragma: no cover

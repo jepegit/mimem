@@ -23,7 +23,7 @@ import re
 from decimal import Decimal
 
 from mimem.config import NumericFidelity
-from mimem.verbalize.units import UNIT_TOKEN, spoken_root, spoken_unit
+from mimem.verbalize.units import AMBIGUOUS_BARE, UNIT_TOKEN, spoken_root, spoken_unit
 
 ONES = [
     "zero",
@@ -84,26 +84,43 @@ _MINUS = "-−–—"
 #: A number immediately before a unit token, meaning the unit belongs to it.
 _NUMBER_BEFORE = re.compile(r"\d[\d,.]*\s*$")
 
-#: A number and the units after it, for finding one raised to a fraction: "0 m C-0.5 s-0.5".
+#: A number and the units after it, set apart by spaces: "0 m C-0.5 s-0.5", "820 mAh g-1".
 _UNIT_CHAIN = re.compile(
-    r"(?<![\w.])(\d[\d,.]*)((?:\s+[A-Za-zΩµμÅ]{1,4}(?:[-−]\d(?:\.\d+)?)?(?![\w.]))+)"
+    r"(?<![\w.])(\d[\d,.]*)"
+    r"((?:\s+[A-Za-zΩµμÅ]{1,4}(?:[-−]\d(?:\.\d+)?|[23])?(?!\w|\.\d))+)"
 )
 
+#: Capitals that, with a whole number after a dash, are as likely to name a sample or a figure as
+#: to be a unit: "after 5 h A-1 failed".
+_LABEL_LIKE = AMBIGUOUS_BARE | {"A", "N", "W"}
 
-def _fractional_units(match: re.Match[str]) -> str:
-    """Say the units raised to a fraction, and leave the rest for the passes below.
+_POWER_WORDS = {"1": "", "2": "square ", "3": "cubic "}
 
-    The unit pattern knows whole exponents, so it read "s-0" and left ".5" in the audio. Only
+
+def _spaced_units(match: re.Match[str]) -> str:
+    """Say the "per" units that follow another unit, and leave the rest for the passes below.
+
+    The unit pattern stops at a space, so it said only the first unit: "mAh g-1" was "milliamp
+    hours g-one", and "mA cm-2" was "milliamps cm-two", in every battery paper that kept its
+    spaces. It also knows only whole exponents, so it read "s-0" and left ".5" in the audio. Only
     after a number and other units, because "sample S-0.5" is a name.
     """
     out = match.group(1)
     tokens = re.findall(r"\s+\S+", match.group(2))
     for i, token in enumerate(tokens):
         stem, _, power = token.strip().replace("−", "-").partition("-")
-        root = spoken_root(stem)
+        root = spoken_root(stem.rstrip("23"))
         if root is None:
             return out + "".join(tokens[i:])
-        out += f" per {root} to the power {number_to_words(power)}" if "." in power else token
+        if "." in power:
+            out += f" per {root} to the power {number_to_words(power)}"
+        elif i > 0 and power in _POWER_WORDS and stem not in _LABEL_LIKE:
+            if out.endswith(" S"):
+                # Bare, S stays a letter (units.AMBIGUOUS_BARE); "S cm-1" is a conductivity.
+                out = out.removesuffix("S") + "siemens"
+            out += f" per {_POWER_WORDS[power]}{root}"
+        else:
+            out += token
     return out
 
 
@@ -355,7 +372,7 @@ class NumberVerbalizer:
         return _attach_unit(m["v"], m.group("u4"), words)
 
     def __call__(self, text: str) -> str:
-        text = _UNIT_CHAIN.sub(_fractional_units, text)
+        text = _UNIT_CHAIN.sub(_spaced_units, text)
         for pattern, kind in self._passes:
             text = pattern.sub(lambda m, k=kind: self._handle(k, m), text)  # type: ignore[misc]
         return text

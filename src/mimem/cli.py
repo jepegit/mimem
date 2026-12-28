@@ -66,7 +66,7 @@ from mimem.quiz import (
     run_quiz,
 )
 from mimem.recap import write_recap
-from mimem.render import answer_on_screen, render_audio
+from mimem.render import answer_on_screen, prompt_on_screen, render_audio
 from mimem.render import narrate as run_narrate
 from mimem.render import render as run_render
 from mimem.schedule import DueCards, due_cards
@@ -887,7 +887,7 @@ _GRADE_KEYS = {"r": Grade.RIGHT, "p": Grade.PARTIAL, "w": Grade.WRONG}
 def _ask_in_terminal(card: dict[str, object], number: int, total: int) -> Attempt | None:
     """One card: question, your answer, the reference answer, your grade."""
     console.print(f"\n[bold]{number}/{total}[/]  [dim]{escape(str(card.get('subject') or ''))}[/]")
-    console.print(escape(str(card["prompt"])))
+    console.print(escape(prompt_on_screen(card)))
     started = time.monotonic()
     response = typer.prompt("your answer (Enter to reveal)", default="", show_default=False)
     seconds = time.monotonic() - started

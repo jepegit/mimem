@@ -72,8 +72,9 @@ Four ship with mimem. Pick with `--profile`. These three read the paper to you:
 and methods first, then whatever says least about the paper's main ideas. Every section except an
 appendix keeps its best passage for as long as there is something else to cut. `study.md` lists
 everything that was left out, under "Left out of this programme", so you can check what you missed.
-A short paper is the exception to 0.5×: no programme is squeezed below ten minutes. To switch this
-off, set `fit_to_budget: false` in a copy of the profile.
+A short paper is the exception to 0.5×: a skim is not squeezed below about five
+minutes. When what is left of a section is too short to stand alone, it is joined to the one before,
+and the programme says its name: "Now the part on full cells." To switch the leaving out off, set `fit_to_budget: false` in a copy of the profile.
 
 The fourth, `brief`, is for when you have five minutes. A model writes it from the paper: the
 problem, what they did, what they found, and the limits. It needs `--llm` (or AI on in the app),

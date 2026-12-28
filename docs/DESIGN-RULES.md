@@ -136,7 +136,9 @@ own sentence or dropped. *(lint: no `(` in `audio.md` outside allowed constructs
 *(prompt)*
 
 **ORI-01** Every section opens with a one-clause **position statement**: "Part three of seven — the
-calibration problem." *(KB §2.3; planner)*
+calibration problem." *(KB §2.3; planner)* In a profile with `fit_to_budget`, a section too short to
+be a part of its own is read inside the one before and named where it starts: "Now the part on full
+cells."
 
 *The example used to read "Section 3 of 7", which is three violations of this document in six
 words: two raw numerals (`NUM-02`), and a reference to a section the listener cannot turn to, which

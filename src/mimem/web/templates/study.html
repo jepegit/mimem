@@ -35,6 +35,6 @@
   </details>
 </section>
 {% else %}
-<p id="nothing-due">Nothing is due. {% if total_cards == 0 %}Build a programme first: its cards appear here.{% else %}Come back tomorrow.{% endif %}</p>
+<p id="nothing-due">Nothing is due. {% if total_cards == 0 %}Build a programme first: its cards appear here.{% elif counts.new %}You have started {{ new_per_day }} new cards today, which is the most this page starts in one day. The other {{ counts.new }} will wait: come back tomorrow.{% else %}Come back tomorrow.{% endif %}</p>
 {% endif %}
 {% endblock %}

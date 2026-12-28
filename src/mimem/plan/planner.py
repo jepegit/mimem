@@ -146,7 +146,17 @@ def _plan_to_fit(
             best, high = script, middle
         else:
             low = middle + 1
+    # Leaving out one more passage can make a programme longer, when it changes which sections
+    # are folded together, so the search can stop past the best count. Look a little below it.
+    for count in range(high - 1, max(high - 1 - NEARBY, 0), -1):
+        script = attempt(count)
+        if script.est_seconds <= budget:
+            best = script
     return best
+
+
+#: How many smaller cuts :func:`_plan_to_fit` tries once its search has settled.
+NEARBY = 6
 
 
 def _plan(
@@ -180,7 +190,7 @@ def _plan(
     )
 
     # 1-2. sections, and the retrieval item each one will end on.
-    groups = _section_groups(doc)
+    groups = _section_groups(doc, pack=profile.fit_to_budget)
     script.cards = _card_pool(ctx, groups)
     by_section = {c.section_id: c for c in script.cards if c.section_id}
 
@@ -249,6 +259,8 @@ def _plan(
     _split_oversized(ctx, script)
     _merge_undersized(ctx, script)
     _retarget_transitions(ctx, script)
+    if profile.fit_to_budget:
+        _name_folded_sections(ctx, script)
     _retime_orientation(ctx, script, prequestions, problem)
 
     # 14. the exposure log and the hand-off to part two (SPC-03).
@@ -270,6 +282,10 @@ _CONTENT_TYPES = frozenset(
 )
 
 
+#: Beats that follow the paper. An answer is content too, but it is quoted from anywhere.
+_READ_IN_ORDER = _CONTENT_TYPES - {BeatType.ANSWER}
+
+
 def _straight_read_seconds(script: Script) -> float:
     """How long it would take to simply read the retained content aloud (rule DUR-02)."""
     return sum(beat.est_seconds for beat in script.beats() if beat.type in _CONTENT_TYPES)
@@ -278,7 +294,13 @@ def _straight_read_seconds(script: Script) -> float:
 # -- the body ------------------------------------------------------------------------------
 
 
-def _section_groups(doc: Document) -> list[tuple[Block | None, list[Block]]]:
+#: How long a skim lets a part grow by folding short sections into it, in words. About a minute:
+#: shorter parts spend the time on recaps and questions and so leave out more of the paper, and
+#: with no limit a paper of nine short sections became one part with one question.
+PACK_WORDS = 150
+
+
+def _section_groups(doc: Document, *, pack: bool = False) -> list[tuple[Block | None, list[Block]]]:
     """Retained blocks grouped by the heading that governs them.
 
     Front matter -- title, abstract -- has no heading above it, so it becomes a leading group
@@ -300,7 +322,7 @@ def _section_groups(doc: Document) -> list[tuple[Block | None, list[Block]]]:
         current.append(block)
     if current:
         groups.append((heading, current))
-    return _merge_fragments([(h, _place_figures(b)) for h, b in groups])
+    return _merge_fragments([(h, _place_figures(b)) for h, b in groups], pack=pack)
 
 
 def _place_figures(blocks: list[Block]) -> list[Block]:
@@ -349,16 +371,27 @@ def _place_figures(blocks: list[Block]) -> list[Block]:
 
 def _merge_fragments(
     groups: list[tuple[Block | None, list[Block]]],
+    *,
+    pack: bool = False,
 ) -> list[tuple[Block | None, list[Block]]]:
-    """Fold sections too short to stand on their own into the one above (see MIN_SECTION_WORDS)."""
+    """Fold sections too short to stand on their own into the one above (see MIN_SECTION_WORDS).
+
+    With ``pack``, only until the one above is long enough itself. A skim of a short paper leaves
+    a paragraph of each section, and folding them all made one part of nine, with one question.
+    """
     out: list[tuple[Block | None, list[Block]]] = []
     for heading, blocks in groups:
         words = sum(len(b.text.split()) for b in blocks)
-        if words < MIN_SECTION_WORDS and out:
+        above = sum(len(b.text.split()) for b in out[-1][1]) if out else 0
+        if words < MIN_SECTION_WORDS and out and not (pack and above >= PACK_WORDS):
             previous_heading, previous_blocks = out[-1]
             out[-1] = (previous_heading, previous_blocks + blocks)
             continue
         out.append((heading, blocks))
+    # Packing can leave a short *last* group, which has nothing after it to fill it up.
+    if pack and len(out) > 1 and sum(len(b.text.split()) for b in out[-1][1]) < MIN_SECTION_WORDS:
+        _, blocks = out.pop()
+        out[-1] = (out[-1][0], out[-1][1] + blocks)
     # A short *first* group has nothing above it, so it takes the next group with it.
     if len(out) > 1 and sum(len(b.text.split()) for b in out[0][1]) < MIN_SECTION_WORDS:
         heading, blocks = out[0]
@@ -525,6 +558,60 @@ def _retarget_transitions(ctx: _Context, script: Script) -> None:
         beat.text = make.section_fallback_transition(ctx.factory, title)
         beat.concept_ids = []
         ctx.announced -= announced
+
+
+def _name_folded_sections(ctx: _Context, script: Script) -> None:
+    """Say so when the narration enters a section that was folded into the one above (ORI-01).
+
+    Leaving passages out makes many sections too short to stand alone, and
+    :func:`_merge_fragments` joins those to the section before. The heading went with them, so a
+    skim read a paragraph about full cells as part of "Coulombic efficiency".
+
+    Last of the passes that move beats, because each of them could put something between the
+    announcement and the paragraph it announces.
+    """
+    headings: dict[str, Block] = {}
+    heading: Block | None = None
+    for block in retained(ctx.doc):
+        if block.kind is BlockKind.HEADING:
+            heading = block
+        elif heading is not None:
+            headings[block.id] = heading
+
+    for section in script.sections:
+        current, title = section.source_block_id, section.title
+        boundary: tuple[Segment, int] | None = None
+        for segment in section.segments:
+            beats: list[Beat] = []
+            for beat in segment.beats:
+                found = headings.get(beat.spans[0].block_id) if beat.spans else None
+                if beat.type in _READ_IN_ORDER and found is not None and found.id != current:
+                    current, title = found.id, found.text.strip()
+                    if boundary is not None and all(b.type is BeatType.EMPHASIS for b in beats):
+                        # The boundary itself says it, or it would be "Still on" the old section.
+                        ended, at = boundary
+                        ended.beats[at] = make.section_change_beat(
+                            ctx.factory, title, boundary=True
+                        )
+                    else:
+                        at = len(beats)
+                        while at and beats[at - 1].type is BeatType.EMPHASIS:
+                            at -= 1
+                        beats.insert(
+                            at, make.section_change_beat(ctx.factory, title, boundary=False)
+                        )
+                if beat.type is BeatType.RECAP and current != section.source_block_id:
+                    # It closes all of the part, or, with nothing new to list, its last section.
+                    taught = [ctx.registry.concepts[c] for c in beat.concept_ids]
+                    name = "this part" if taught else title
+                    beat = make.recap_beat(ctx.factory, taught, name)
+                if beat.type is BeatType.TRANSITION and not beat.concept_ids:
+                    beat.text = make.section_fallback_transition(ctx.factory, title)
+                beats.append(beat)
+            segment.beats = beats
+            last = len(beats) - 1
+            ends = last >= 0 and beats[last].type is BeatType.TRANSITION
+            boundary = (segment, last) if ends else None
 
 
 def _prequestions(ctx: _Context, cards: list[Card]) -> list[Card]:

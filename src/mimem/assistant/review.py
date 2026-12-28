@@ -27,7 +27,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from mimem.render import answer_on_screen
+from mimem.render import answer_on_screen, prompt_on_screen
 
 if TYPE_CHECKING:
     from mimem.assistant.workspace import Workspace
@@ -42,6 +42,12 @@ DEFAULT_RATIO = 2.5
 
 #: No interval grows past this. Beyond a year, a review is a new introduction anyway.
 MAX_INTERVAL_DAYS = 365.0
+
+
+#: New cards the Study page starts in one day. The page asks one card at a time and so never met
+#: ``select``'s ``max_new``: sitting down once could start every card, all due again tomorrow.
+#: A choice, like ``max_new`` itself, and not a finding.
+NEW_CARDS_PER_DAY = 6
 
 
 @dataclass(frozen=True)
@@ -193,13 +199,17 @@ class ReviewLog:
         return list(self._load())
 
 
+#: New cards offered in one session at most. See :func:`select`.
+MAX_NEW = 6
+
+
 def select(
     cards: list[dict[str, Any]],
     state: dict[str, CardState],
     *,
     count: int = 10,
     now: datetime | None = None,
-    max_new: int = 6,
+    max_new: int = MAX_NEW,
 ) -> tuple[list[dict[str, Any]], dict[str, int]]:
     """What to ask next: everything overdue, then a few new ones.
 
@@ -236,12 +246,27 @@ def select(
 
 
 def study_session(
-    workspace: Workspace, programme_id: str | None = None, count: int = 8
+    workspace: Workspace,
+    programme_id: str | None = None,
+    count: int = 8,
+    *,
+    new_per_day: int | None = None,
+    now: datetime | None = None,
 ) -> dict[str, Any]:
-    """What is due across every programme in ``workspace`` (or one), and a few new cards."""
+    """What is due across every programme in ``workspace`` (or one), and a few new cards.
+
+    ``new_per_day`` caps the cards started in one day, by the clock of the machine this runs on.
+    Cards started in `mimem quiz` count towards it, because they come due like any other. Cards
+    due for review are never held back.
+    """
     from mimem.schedule import load_history
 
-    state = load_history(workspace.root).states
+    now = now or datetime.now(UTC)
+    history = load_history(workspace.root)
+    state = history.states
+    max_new = MAX_NEW
+    if new_per_day is not None:
+        max_new = min(max_new, max(0, new_per_day - history.started_on(now)))
 
     cards: list[dict[str, Any]] = []
     # A paper built twice, as a skim and then to study, gives the same cards in both. One answer
@@ -256,7 +281,7 @@ def study_session(
             card["programme_id"] = pid
             cards.append(card)
 
-    chosen, counts = select(cards, state, count=count)
+    chosen, counts = select(cards, state, count=count, now=now, max_new=max_new)
     return {
         "counts": counts,
         "total_cards": len(cards),
@@ -266,7 +291,7 @@ def study_session(
                 "programme_id": c.get("programme_id"),
                 "concept_id": c.get("concept_id"),
                 "subject": c.get("subject"),
-                "prompt": c.get("prompt"),
+                "prompt": prompt_on_screen(c),
                 "answer": answer_on_screen(c),
                 "seen_before": str(c.get("id")) in state,
             }

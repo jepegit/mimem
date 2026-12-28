@@ -412,7 +412,10 @@ def create_app(settings: WebSettings | None = None) -> FastAPI:
         correct: Annotated[str, Form()],
         concept_id: Annotated[str, Form()] = "",
     ) -> RedirectResponse:
-        job_or_404(programme_id)
+        # Checked against what /study asks from, not the jobs: a programme the assistant built has
+        # no job.json, and answering one of its cards was a 404.
+        if programme_id not in {str(p["id"]) for p in store.workspace.list()}:
+            raise HTTPException(404, f"no programme {programme_id!r}")
         result = review.grade_card(
             store.workspace,
             card_id,

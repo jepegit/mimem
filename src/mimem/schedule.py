@@ -130,6 +130,14 @@ class History:
     quiz_answers: int  # how many of the reviews came from `mimem quiz`
     quiz_problem: str | None  # why the quiz's log could not be read, if it is there and could not
 
+    def started_on(self, now: datetime) -> int:
+        """How many cards were answered for the first time on ``now``'s day, in local time."""
+        first: dict[str, datetime] = {}
+        for review in self.reviews:
+            first[review.card_id] = min(review.at, first.get(review.card_id, review.at))
+        today = now.astimezone().date()
+        return sum(at.astimezone().date() == today for at in first.values())
+
 
 def load_history(root: Path) -> History:
     """Both logs in ``root``, for the Study page and the assistant.

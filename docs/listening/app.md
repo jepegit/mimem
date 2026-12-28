@@ -299,8 +299,8 @@ Your search words go to the indexes you tick. No email, account or key is sent u
 **Library** (`/library`). Every programme in the data directory, newest first, with its status,
 length and lint result.
 
-**Study** (`/study`). One question at a time from all your programmes: due cards first, then a
-few new ones. Answer in your head, reveal the answer, then say whether you had it. A right answer
+**Study** (`/study`). One question at a time from all your programmes: due cards first, then
+new ones, at most six new cards a day (cards first answered in `mimem quiz` count). Answer in your head, reveal the answer, then say whether you had it. A right answer
 pushes the card further out; a wrong one brings it back tomorrow. The top of the page shows your
 totals, accuracy and what is due today. Answers are kept in `reviews.jsonl` in the data
 directory, in the same format as the [assistant](assistant.md)'s log. The terminal command

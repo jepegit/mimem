@@ -540,6 +540,22 @@ def position_beat(factory: BeatFactory, title: str, index: int, total: int) -> B
     )
 
 
+def section_change_beat(factory: BeatFactory, title: str, *, boundary: bool) -> Beat:
+    """Rule ORI-01 again, for a section too short to be a part of its own.
+
+    ``boundary`` makes it the transition between two segments (rule SEG-02) instead of a
+    statement inside one. No "part N of M": these are not counted among the parts.
+    """
+    return factory.make(
+        BeatType.TRANSITION if boundary else BeatType.POSITION,
+        f"Now the part on {_spoken_title(title)}.",
+        rules=["ORI-01"] + (["SEG-02", "PAU-03"] if boundary else []),
+        pause_after=factory.profile.pauses.segment_boundary,
+        generated=True,
+        generator="template:section-change",
+    )
+
+
 def transition_beat(
     factory: BeatFactory,
     next_concept: Concept | None,
@@ -696,6 +712,7 @@ def topic_card(
         concept_id=None,
         subject=subject,
         prompt=factory.speak(question),
+        written_prompt=question,
         answer=factory.speak(f"Here's the answer about {subject}.") + f" {support.spoken}",
         written_answer=support.written,
         prompt_type=PromptType.RECALL,
@@ -745,6 +762,7 @@ def make_card(
         concept_id=concept.id,
         subject=term,
         prompt=factory.speak(question),
+        written_prompt=question,
         answer=answer,
         written_answer=support.written,
         prompt_type=prompt_type,

@@ -394,7 +394,9 @@ def create_app(settings: WebSettings | None = None) -> FastAPI:
 
     @app.get("/study", response_class=HTMLResponse)
     def study(request: Request, graded: str | None = None) -> HTMLResponse:
-        session = review.study_session(store.workspace, count=1)
+        session = review.study_session(
+            store.workspace, count=1, new_per_day=review.NEW_CARDS_PER_DAY
+        )
         return page(
             request,
             "study.html",
@@ -403,6 +405,7 @@ def create_app(settings: WebSettings | None = None) -> FastAPI:
             total_cards=session["total_cards"],
             status=review.review_status(store.workspace),
             graded=graded,
+            new_per_day=review.NEW_CARDS_PER_DAY,
         )
 
     @app.post("/study/grade")

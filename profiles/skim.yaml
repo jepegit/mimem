@@ -6,6 +6,9 @@ description: >
 
 wpm: 165
 duration_multiplier: 0.5
+# Half the default. At ten minutes a paper of 1,300 words was "skimmed" in the time it takes to
+# read it; much below five, the opening and the review leave no room for the paper.
+duration_floor_seconds: 300
 fit_to_budget: true
 
 segments:

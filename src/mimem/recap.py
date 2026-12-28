@@ -141,6 +141,7 @@ def _card(
         id="k_" + beat_id(BeatType.PROMPT, point.question, point.text)[2:],
         subject=point.question,
         prompt=factory.speak(point.question),
+        written_prompt=point.question,
         answer=factory.speak(point.text),
         written_answer=point.text,
         section_id=section_id,

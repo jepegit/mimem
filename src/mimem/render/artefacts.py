@@ -376,6 +376,11 @@ def render_cards(script: Script) -> str:
     return json.dumps(payload, indent=2, ensure_ascii=False) + "\n"
 
 
+def prompt_on_screen(card: Mapping[str, Any]) -> str:
+    """The form of a ``cards.json`` question to show a reader, as :func:`answer_on_screen` is."""
+    return str(card.get("written_prompt") or card.get("prompt") or "")
+
+
 def answer_on_screen(card: Mapping[str, Any]) -> str:
     """The form of a ``cards.json`` answer to show a reader (rule NUM-06).
 

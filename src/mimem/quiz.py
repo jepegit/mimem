@@ -216,7 +216,12 @@ class Recorded:
 
 
 class RecallLog:
-    """The SQLite file. Append-only in use: nothing here updates or deletes a row."""
+    """The SQLite file. Append-only in use: nothing here updates or deletes a row.
+
+    Only ``mimem quiz`` writes it. The app reads it, perhaps from a container through a shared
+    folder, so it stays in SQLite's default rollback-journal mode: write-ahead logging needs
+    memory shared between every process that has the file open, which that boundary does not give.
+    """
 
     def __init__(self, path: Path) -> None:
         self.path = path

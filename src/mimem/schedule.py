@@ -46,6 +46,10 @@ from mimem.quiz import RECALL_DB_NAME, Grade, Programme, QuizError, RecallLog
 #: The other log's file name, looked for beside the recall log unless ``--reviews`` says otherwise.
 REVIEWS_NAME = "reviews.jsonl"
 
+#: How long to wait for the quiz to finish saving an answer, which takes milliseconds. Short,
+#: because where locks never work every page of the app that reads the log waits this long.
+LOCK_WAIT_SECONDS = 0.5
+
 #: How many cards ``--due`` asks at most, unless ``--count`` says otherwise.
 DEFAULT_DUE_COUNT = 10
 
@@ -60,8 +64,23 @@ class Review:
 
 
 def quiz_reviews(path: Path) -> list[Review]:
-    """The answers given to ``mimem quiz``. Opens the file read-only, so it cannot create one."""
-    with closing(sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)) as connection:
+    """The answers given to ``mimem quiz``. Opens the file read-only, so it cannot create one.
+
+    If SQLite cannot get its lock, the file is read again without one. The app in Docker reads
+    this file through a folder shared with the host, where locks may be refused, or not be seen
+    across the boundary, so that an answer being saved looks like a crash to clean up. Reading
+    changes nothing, so the worst a lock-free read can do is miss the answer being saved at that
+    moment, or fail and be reported. The next read starts afresh.
+    """
+    uri = f"{path.resolve().as_uri()}?mode=ro"
+    try:
+        return _read_quiz_reviews(uri)
+    except sqlite3.OperationalError:
+        return _read_quiz_reviews(f"{uri}&immutable=1")
+
+
+def _read_quiz_reviews(uri: str) -> list[Review]:
+    with closing(sqlite3.connect(uri, uri=True, timeout=LOCK_WAIT_SECONDS)) as connection:
         rows = connection.execute("SELECT card_id, shown_at, grade FROM answers ORDER BY id")
         return [
             Review(str(card_id), datetime.fromisoformat(shown_at), Grade(grade))

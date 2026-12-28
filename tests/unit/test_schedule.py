@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import sqlite3
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -17,7 +18,7 @@ from mimem.assistant.review import ReviewLog, grade_card, review_status, study_s
 from mimem.assistant.workspace import Workspace
 from mimem.cli import app
 from mimem.quiz import Attempt, Grade, QuizError, RecallLog, load_programme, run_quiz
-from mimem.schedule import Review, due_cards, replay
+from mimem.schedule import Review, _read_quiz_reviews, due_cards, quiz_reviews, replay
 
 runner = CliRunner()
 NOW = datetime(2026, 12, 24, 12, 0, tzinfo=UTC)
@@ -203,6 +204,21 @@ def test_an_unreadable_quiz_log_is_reported_and_studying_goes_on(workspace: Work
     status = review_status(workspace)
     assert status["answers_recorded"] == 1
     assert "recall.sqlite" in status["quiz_log_problem"]
+
+
+def test_a_quiz_log_that_cannot_be_locked_is_still_read(tmp_path: Path, log: RecallLog) -> None:
+    """As in Docker, on a folder shared with the host, where SQLite may never get its lock."""
+    _answer(log, _write_programme(tmp_path / "p"), "k_0", Grade.RIGHT, NOW)
+    log.connection.execute("BEGIN EXCLUSIVE")
+    with pytest.raises(sqlite3.OperationalError, match="locked"):
+        _read_quiz_reviews(f"{log.path.as_uri()}?mode=ro")
+
+    assert [r.card_id for r in quiz_reviews(log.path)] == ["k_0"]
+
+
+def test_the_quiz_log_does_not_use_write_ahead_logging(log: RecallLog) -> None:
+    """The app in Docker could not read it: that needs memory shared with the host's processes."""
+    assert log.connection.execute("PRAGMA journal_mode").fetchone()[0] == "delete"
 
 
 def test_due_now_leaves_out_cards_this_workspace_cannot_ask(

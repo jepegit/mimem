@@ -22,7 +22,10 @@ services:
       MIMEM_ELEVENLABS_MODEL: ${MIMEM_ELEVENLABS_MODEL:-}
     volumes:
       # Programmes, the review log, the model-answer cache and any keys saved in the app. Survives `docker compose down`.
-      - mimem-data:/data
+      # A Docker volume, unless MIMEM_DOCKER_DATA in .env names a folder on this computer. Then
+      # `mimem quiz` and the app count each other's answers. Move existing data first: the app
+      # starts empty in an empty folder. See "Share answers with mimem quiz" in docs/listening/app.md.
+      - ${MIMEM_DOCKER_DATA:-mimem-data}:/data
     restart: unless-stopped
 
 volumes:

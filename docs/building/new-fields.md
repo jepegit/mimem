@@ -57,7 +57,7 @@ in this repository. It contains the steps below and every field-specific example
 | `symbols` | a character such as ⊙, λ or ∝ reached the audio unchanged | `GREEK`, `OPERATORS` or `DROP_CHARS` in `src/mimem/verbalize/symbols.py` | SYM-01, TTS-01 |
 | `latex` | TeX markup was spoken: "frac", a backslash command | `src/mimem/verbalize/symbols.py` (`SUB_SUPER_RE`, `verbalize_indices`) or a new pass in `src/mimem/verbalize/__init__.py` | TTS-01 |
 | `exponents` | `10^-8`, `σ^2` or `10⁻⁸` lost "to the power" | the scientific pass in `src/mimem/verbalize/numbers.py` | NUM-01, NUM-02 |
-| `unit-powers` | `kJ mol⁻¹` came out as "kilojoules mol minus one" | `UNIT_TOKEN` and `_attach_unit` in `src/mimem/verbalize/units.py` and `numbers.py` | NUM-03 |
+| `unit-powers` | `km s⁻¹ Mpc⁻¹` came out as "kilometres per second Mpc minus one" | `BASE_UNITS` in `src/mimem/verbalize/units.py`, or `_spaced_units` in `numbers.py` | NUM-03 |
 | `unknown-units` | a number is followed by a unit the lexicon does not know (`nM`, `bp`) | `BASE_UNITS` or `COMPOUND_UNITS` in `src/mimem/verbalize/units.py` | NUM-03 |
 | `unit-readings` | a symbol was expanded to a unit that may be wrong for this field (`kb` → "kilobar") | `src/mimem/verbalize/units.py`; a reading that differs between fields belongs in the listener lexicon | NUM-03, SYM-03 |
 | `designations` | a name with digits is read character by character (`p53` → "p five three") | the designation pass in `src/mimem/verbalize/numbers.py`; one paper's names go in the listener lexicon | SYM-03 |

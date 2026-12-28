@@ -380,8 +380,8 @@ def find_unexpanded_unit_powers(passages: Iterable[Passage]) -> Finding | None:
         count=count,
         explanation=(
             "A unit such as “mol⁻¹” or “Mpc⁻¹” was read as its letters followed by "
-            "“minus one” instead of “per mole”. Usually the second factor of a compound "
-            "unit written with spaces (rule NUM-03)."
+            "“minus one” instead of “per mole”. Usually a unit missing from the lexicon, "
+            "after another unit and a space (rule NUM-03)."
         ),
         examples=examples,
         code=["src/mimem/verbalize/units.py", "src/mimem/verbalize/numbers.py"],

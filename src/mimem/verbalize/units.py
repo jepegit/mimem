@@ -128,8 +128,10 @@ _SUPERSCRIPTS = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁻", "0123456789-")
 #: An exponent must be *adjacent* to its unit ("cm2", "cm^-1"), never separated by a space.
 #: Allowing a space lets the pattern reach across into the next number: "100 to 200 nm" would
 #: match "to 200" as a unit-with-exponent and swallow the 200.
+#: "wt%", "wt.%" and "wt %" come first: read as letters and then a percent sign, the token stopped
+#: at "wt", and every electrolyte recipe was spoken as "fifteen wt percent".
 UNIT_TOKEN = re.compile(
-    r"(?:°[CFK]?|[A-Za-zΩµμÅ][A-Za-zΩµμÅ°]*|%)"
+    r"(?:(?:wt|at|vol)\.?\s?%|°[CFK]?|[A-Za-zΩµμÅ][A-Za-zΩµμÅ°]*|%)"
     r"(?:[⁻\-^]?[0-9⁰¹²³⁴⁵⁶⁷⁸⁹]+)?"
     r"(?:\s*(?:/|·|\*)\s*(?:[A-Za-zΩµμÅ][A-Za-zΩµμÅ°]*|%)"
     r"(?:[⁻\-^]?[0-9⁰¹²³⁴⁵⁶⁷⁸⁹]+)?)*"
@@ -255,6 +257,8 @@ def spoken_unit(symbol: str, *, plural: bool = True) -> str | None:
     symbol = symbol.strip()
     if not symbol or symbol in AMBIGUOUS_BARE:
         return None
+    if symbol.endswith("%"):
+        symbol = re.sub(r"[.\s]", "", symbol)
     if symbol in COMPOUND_UNITS:
         entry = COMPOUND_UNITS[symbol]
         return entry[1] if plural else entry[0]

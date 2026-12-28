@@ -28,6 +28,7 @@ from dataclasses import dataclass, field
 from mimem.ir import Block, BlockKind, BlockRole, Document, Span, TriageAction
 from mimem.ir.concepts import Concept, ConceptKind
 from mimem.verbalize.symbols import GREEK
+from mimem.verbalize.units import is_unit
 
 #: Words that cannot start or end a technical term. Kept small on purpose -- an aggressive
 #: stoplist throws away "state of charge" and "loss of active material".
@@ -332,6 +333,9 @@ _TOKEN = re.compile(r"[A-Za-z][\w'-]*")
 _MIN_PHRASE_WORDS = 2
 _MAX_PHRASE_WORDS = 4
 
+#: The "cm-2" of "mA cm-2". Not a lone capital, because "T-2 toxin" and "vitamin K-2" are names.
+_PER_UNIT = re.compile(r"(?:[a-zµμ]|[A-Za-zµμ]{2,})-[1-4]")
+
 #: A repeated phrase must appear at least this often to be a concept rather than a coincidence.
 MIN_PHRASE_MENTIONS = 4
 
@@ -427,6 +431,10 @@ def extract(doc: Document) -> list[Candidate]:
         # "study are open-sourced" arrived through a different one than the filter guarding
         # against it. `record` is the only funnel they all go through.
         if CLAUSE_LIKE.search(canonical) or PUBLICATION_NOISE.search(canonical):
+            return
+        # "mA cm-2" is repeated in a battery paper as often as any term, and it became a card:
+        # "What did they report for mA cm-two?"
+        if any(_PER_UNIT.fullmatch(word) and is_unit(word) for word in canonical.split()):
             return
         key = canonical.lower()
         existing = candidates.get(key)

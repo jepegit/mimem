@@ -244,9 +244,15 @@ def study_session(
     state = load_history(workspace.root).states
 
     cards: list[dict[str, Any]] = []
+    # A paper built twice, as a skim and then to study, gives the same cards in both. One answer
+    # counts for both, so listing them twice asked the same question twice in one session.
+    listed: set[str] = set()
     ids = [programme_id] if programme_id else [str(p["id"]) for p in workspace.list()]
     for pid in ids:
         for card in _cards(workspace, pid):
+            if str(card.get("id")) in listed:
+                continue
+            listed.add(str(card.get("id")))
             card["programme_id"] = pid
             cards.append(card)
 

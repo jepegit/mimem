@@ -30,7 +30,11 @@ from mimem.clean.extraction import (
     strip_extraction_artifacts,
 )
 from mimem.clean.figures import link_figures
-from mimem.clean.headings import split_stacked_headings
+from mimem.clean.headings import (
+    demote_repeated_labels,
+    split_run_in_headings,
+    split_stacked_headings,
+)
 from mimem.clean.line_numbers import strip_line_numbers
 from mimem.clean.merge import merge_continuations
 from mimem.clean.sections import assign_sections
@@ -49,8 +53,10 @@ def clean(doc: Document, *, drop_empty: bool = True) -> Document:
     repair_math_font(doc)
     strip_line_numbers(doc)
     split_stacked_headings(doc)
+    split_run_in_headings(doc)
     dehyphenate(doc)
     strip_page_artifacts(doc)
+    demote_repeated_labels(doc)
     if drop_empty:
         _drop_empty(doc)
     merge_continuations(doc)

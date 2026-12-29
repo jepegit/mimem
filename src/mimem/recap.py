@@ -31,7 +31,7 @@ from mimem.brief import (
 from mimem.config import Listener, Profile, SegmentBudget
 from mimem.elaborate.run import ElaborationReport
 from mimem.ir import Beat, Block, Card, Document, Script, Section, Segment, beat_id
-from mimem.ir.script import BeatType
+from mimem.ir.script import CARD_EDITION, BeatType
 from mimem.lint import Bundle, LintReport, lint_all
 from mimem.llm import tasks
 from mimem.llm.client import Client
@@ -142,6 +142,7 @@ def _card(
         subject=point.question,
         prompt=factory.speak(point.question),
         written_prompt=point.question,
+        edition=CARD_EDITION,
         answer=factory.speak(point.text),
         written_answer=point.text,
         section_id=section_id,

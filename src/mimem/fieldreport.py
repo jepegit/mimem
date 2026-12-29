@@ -4,7 +4,7 @@ The verbalizers, the unit lexicon and the triage rules were tuned on a handful o
 battery electrochemistry first, then materials and a little medicine. A genomics paper brings
 gene names with digits in them, an astrophysics paper brings ``M_⊙`` and ``km s⁻¹ Mpc⁻¹``, an
 economics paper brings pages of equations. None of that fails the build. It just comes out
-spoken wrongly -- ``Gb`` as "gigabar", ``10^-8`` as "ten minus eight", ``H₀`` as "henries to the
+spoken wrongly -- ``Gb`` as "gigabar", ``10^{12}`` as "ten twelve", ``H₀`` as "henries to the
 power zero" -- and a listener who does not know the field cannot tell.
 
 Generating code or schemas on the fly with a model would be the wrong fix: numbers and notation
@@ -448,11 +448,11 @@ def find_placeholders(passages: Iterable[Passage]) -> Finding | None:
 
 # -- detectors over the source ---------------------------------------------------------------
 
-#: Plain-text exponents: ``10^-8``, ``σ^2``, ``10^{12}``. The symbol sweep drops the caret, so
-#: "p < 10^-8" is spoken "ten minus eight" and "σ^2" is spoken "sigma two".
+#: Plain-text exponents: ``10^{12}``, ``10^10.6``. The symbol sweep drops the caret, so "10^{12}"
+#: is spoken "ten twelve". ``10^-8`` and ``σ^2`` are said as powers, and are not reported.
 _CARET = re.compile(r"[\w.)\]]+\^\{?[-−+]?[\w.]+\}?")
 #: A power of ten written with superscripts and no mantissa: ``10⁻⁸``. The number verbalizer's
-#: scientific pattern needs a ``×`` before the 10, so this one is read as "ten" and the exponent.
+#: patterns read this as "ten to the power"; it is kept for whatever shape they still miss.
 _BARE_POWER = re.compile(r"(?<![\d.])10[⁻⁺]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+")
 _TIMES_BEFORE = re.compile(r"[×x·]\s*$")
 
@@ -466,7 +466,10 @@ def find_exponents(passages: Iterable[Passage], profile: Profile | None = None) 
                 if _TIMES_BEFORE.search(p.text[: m.start()]):
                     continue
                 token = m.group(0)
-                hits.append((p, f"{token} → “{_speak(token, profile)}”"))
+                spoken = _speak(token, profile)
+                if "to the power" in spoken:
+                    continue
+                hits.append((p, f"{token} → “{spoken}”"))
     if not hits:
         return None
     count, examples, _ = _collect(hits)
@@ -476,7 +479,7 @@ def find_exponents(passages: Iterable[Passage], profile: Profile | None = None) 
         severity=LIKELY,
         count=count,
         explanation=(
-            "Powers written as “10^-8”, “σ^2” or “10⁻⁸” lose the “to the power” when spoken: "
+            "Powers written as “10^{12}” or “10^10.6” lose the “to the power” when spoken: "
             "the caret is dropped as a symbol and the exponent is read as a second number. "
             "Each example shows how it is read now (rule NUM-01: the value must survive)."
         ),

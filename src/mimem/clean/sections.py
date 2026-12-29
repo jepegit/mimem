@@ -103,6 +103,14 @@ _REFERENCE_SIGNAL = re.compile(
 )
 
 
+#: "REFERENCES (1) Berg, A.; ...": the heading on the line of the first entry. Nothing took it for
+#: a heading, so a list at the end of the supporting information was read out entry by entry.
+_RUN_IN_REFERENCES = re.compile(
+    r"^\s*(?:(?i:support(?:ing|ive)\s+information|supplementary)\s+)?"
+    r"(?:REFERENCES|References|BIBLIOGRAPHY|Bibliography)\s*:?\s+(?:\(1\)|\[1\]|1\.)\s"
+)
+
+
 def _is_reference_entry(text: str) -> bool:
     return bool(_REFERENCE_MARKER.match(text) and _REFERENCE_SIGNAL.search(text))
 
@@ -124,7 +132,9 @@ def assign_sections(doc: Document) -> Document:
     recognise, and in a PDF they are not reliably marked as anything at all.
     """
     front_end = _front_matter_end(doc)
+    before = len(doc.blocks)
     _assign_front_matter(doc, doc.blocks[:front_end])
+    front_end -= before - len(doc.blocks)  # a title in several blocks is now one
 
     # A repository cover sheet is a whole front page of boilerplate wrapped around the paper,
     # whose *real* front matter then begins on page two. Labelling stopped at the end of page
@@ -136,8 +146,9 @@ def assign_sections(doc: Document) -> Document:
         extended = _front_matter_end(doc, after=front_end)
         if extended <= front_end:
             break
+        before = len(doc.blocks)
         _assign_front_matter(doc, doc.blocks[front_end:extended])
-        front_end = extended
+        front_end = extended - (before - len(doc.blocks))
 
     stack: list[Block] = []  # heading blocks, outermost first
     current_role = BlockRole.UNKNOWN
@@ -176,6 +187,8 @@ def assign_sections(doc: Document) -> Document:
             seen_heading = True
             continue
 
+        if _RUN_IN_REFERENCES.match(block.text):
+            current_role, in_backmatter, seen_heading = BlockRole.REFERENCES, True, True
         block.parent_id = stack[-1].id if stack else None
         block.section_id = stack[-1].id if stack else None
         block.role = current_role if seen_heading else BlockRole.UNKNOWN
@@ -320,7 +333,7 @@ def _assign_front_matter(doc: Document, front: list[Block]) -> None:
     # The title is the biggest type near the top -- not simply the first block, because a
     # running head usually beats it in reading order.
     title = max(
-        candidates[:5],
+        [b for b in candidates[:5] if not _FRONT_LABEL.match(b.text)] or candidates[:5],
         key=lambda b: (float(b.attrs.get("font_max") or 0.0), -b.order),
     )
     title.role = BlockRole.TITLE
@@ -332,8 +345,16 @@ def _assign_front_matter(doc: Document, front: list[Block]) -> None:
     if title.kind is BlockKind.PARAGRAPH:
         title.kind = BlockKind.HEADING
         title.level = 1
-    if not doc.source.title:
-        doc.source.title = title.text.strip()
+    _join_title_lines(doc, title)
+    if not doc.source.title or not _title_is_on_the_page(doc, candidates):
+        if doc.source.title:
+            title.attrs["metadata_title_ignored"] = doc.source.title
+        doc.source.title = " ".join(title.text.split())
+
+    # One bare word is a login name, not an author: "It's by jsmith."
+    if doc.source.format == "pdf" and [len(a.split()) for a in doc.source.authors] == [1]:
+        title.attrs["metadata_author_ignored"] = doc.source.authors[0]
+        doc.source.authors = []
 
     in_abstract = False
     for block in candidates:
@@ -369,6 +390,60 @@ def _assign_front_matter(doc: Document, front: list[Block]) -> None:
             # left for triage rather than being promoted into the narration by default.
             continue
         block.attrs["front_matter_guess"] = True
+
+
+#: A template that prints the word "Title" above the title, in larger type than the title.
+_FRONT_LABEL = re.compile(
+    r"^\s*(?:title|authors?|affiliations?|abstract|keywords|highlights)\s*:?\s*$", re.I
+)
+
+#: Below this share of its words on the page, a metadata title belongs to something else.
+MIN_TITLE_ON_PAGE = 0.6
+
+
+def _title_is_on_the_page(doc: Document, front: list[Block]) -> bool:
+    """Is the title in the file's metadata the one the paper prints?
+
+    Word fills it in from the template or the file name, so one programme opened with "This is
+    Template for Electronic Submission to ACS Journals" and another with "This is Microsoft Word —
+    review manuscript". Only a PDF is checked: elsewhere the title came from the text itself.
+    """
+    if doc.source.format != "pdf":
+        return True
+    words = re.findall(r"[^\W_]{3,}", (doc.source.title or "").lower())
+    page = set(re.findall(r"[^\W_]{3,}", " ".join(b.text for b in front).lower()))
+    if not words:
+        return False
+    return sum(w in page for w in words) >= MIN_TITLE_ON_PAGE * len(words)
+
+
+def _join_title_lines(doc: Document, title: Block) -> None:
+    """Put back the lines of a title that arrived as one block each.
+
+    The first line alone was the title, and the others were narrated as sections of the paper.
+    """
+    size = title.attrs.get("font_max")
+    if size is None:
+        return
+    joined: list[Block] = []
+    index = next(i for i, b in enumerate(doc.blocks) if b is title)
+    for block in doc.blocks[index + 1 : index + 4]:
+        same_type = (
+            block.kind is BlockKind.HEADING
+            and block.page == title.page
+            and block.attrs.get("font_max") == size
+            and (float(block.attrs.get("bold_ratio") or 0.0) > 0.6)
+            == (float(title.attrs.get("bold_ratio") or 0.0) > 0.6)
+        )
+        if not same_type or _FRONT_LABEL.match(block.text) or role_for_heading(block.text):
+            break
+        joined.append(block)
+    if not joined:
+        return
+    title.attrs["title_lines"] = [title.text, *(b.text for b in joined)]
+    title.text = " ".join([title.text.strip(), *(b.text.strip() for b in joined)])
+    doc.blocks = [b for b in doc.blocks if not any(b is j for j in joined)]
+    doc.renumber()
 
 
 #: Author lists are separated by commas, semicolons, or the middle dot Springer favours

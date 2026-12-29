@@ -148,15 +148,14 @@ def test_no_placeholders_in_ordinary_prose() -> None:
 
 
 def test_plain_text_exponents_are_found_with_their_current_reading() -> None:
-    found = find_exponents([Passage("significant at p < 10^-8 and scaling as σ^2")])
+    found = find_exponents([Passage("a halo mass of 10^{12} suns")])
     assert found is not None and found.count == 1
-    details = [e.detail for e in found.examples]
-    assert details[0].startswith("10^-8 → ") and "ten minus eight" in details[0]
-    assert details[1].startswith("σ^2 → ")
+    assert found.examples[0].detail.startswith("10^{12} → ")
 
 
-def test_superscript_power_without_a_mantissa_is_found() -> None:
-    assert find_exponents([Passage("a threshold of 10⁻⁸ was used")]) is not None
+def test_a_power_of_ten_without_a_mantissa_is_not_an_exponent_finding() -> None:
+    assert find_exponents([Passage("significant at p < 10^-8")]) is None
+    assert find_exponents([Passage("a threshold of 10⁻⁸ was used")]) is None
 
 
 def test_scientific_notation_is_not_an_exponent_finding() -> None:
@@ -165,10 +164,10 @@ def test_scientific_notation_is_not_an_exponent_finding() -> None:
 
 
 def test_unknown_units_are_found() -> None:
-    found = find_unknown_units([Passage("50 nM protein, 10 µM DNA and 150 bp reads")])
+    found = find_unknown_units([Passage("25 nt primers and 150 bp reads")])
     assert found is not None
     tokens = [e.detail.split(" → ")[0] for e in found.examples]
-    assert tokens == ["50 nM", "10 µM", "150 bp"]
+    assert tokens == ["25 nt", "150 bp"]
 
 
 def test_ordinary_words_after_numbers_are_not_units() -> None:
@@ -340,7 +339,7 @@ def test_markdown_has_the_summary_the_privacy_note_and_the_brief(unfamiliar_buil
     assert "AGENTS.md" in brief and "docs/building/extending.md" in brief
     assert "failing unit test" in brief
     assert "uv run pytest && uv run ruff check . && uv run ruff format --check . && " in brief
-    assert "10^-8" in brief, "the examples are inline in the brief"
+    assert "10^10.6" in brief, "the examples are inline in the brief"
 
 
 def test_json_round_trips(unfamiliar_build: Path) -> None:

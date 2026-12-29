@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import re
 
+from mimem.verbalize.numbers import ONES
 from mimem.verbalize.units import UNIT_TOKEN, is_unit
 
 #: An acronym as journals write them: capitals, sometimes with digits or a trailing plural s.
@@ -26,6 +27,12 @@ ACRONYM = re.compile(r"^[A-Z][A-Za-z0-9]{0,9}s?$")
 
 #: Above this many words, a parenthetical is a digression rather than an apposition.
 MAX_ASIDE_WORDS = 8
+
+#: Crystal planes: "(003)", "(100/101)". Three digits in brackets are Miller indices when one of
+#: them opens with a zero, which no quantity does, or when the text says plane or reflection.
+_PLANE = re.compile(r"(?<![\w)])\((\d{3}(?:\s*/\s*\d{3})*)\)")
+_ZERO_PLANE = re.compile(r"(?<![\w)])\(0\d\d\)")
+_PLANE_WORD = re.compile(r"\b(?:planes?|facets?|reflections?|peaks?|lattice|diffraction)\b", re.I)
 
 _PAREN = re.compile(r"\s*\(([^()]{1,300})\)")
 _TIDY = (
@@ -58,8 +65,25 @@ def _is_uncertainty(match: re.Match[str], inner: str) -> bool:
     return unit is not None and is_unit(unit.group(0))
 
 
+def verbalize_planes(text: str) -> str:
+    """Say "(003)" as "zero zero three", part of the sentence rather than an aside in it.
+
+    As an aside it was "the oxide, three, and carbon, two, peaks moved": the zeros
+    gone, and nothing left to say that the number was the name of a plane.
+    """
+    if not (_ZERO_PLANE.search(text) or _PLANE_WORD.search(text)):
+        return text
+
+    def spoken(match: re.Match[str]) -> str:
+        planes = re.split(r"\s*/\s*", match.group(1))
+        return " and ".join(" ".join(ONES[int(d)] for d in plane) for plane in planes)
+
+    return _PLANE.sub(spoken, text)
+
+
 def verbalize_parentheticals(text: str) -> str:
     """Rewrite or remove every parenthetical in ``text``."""
+    text = verbalize_planes(text)
     # Twice, so that a nested pair -- rare, but real -- is resolved from the inside out.
     for _ in range(2):
         new = _PAREN.sub(_replace, text)

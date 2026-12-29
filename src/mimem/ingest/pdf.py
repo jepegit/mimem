@@ -39,6 +39,7 @@ from mimem.ir import (
     document_id,
     file_sha256,
 )
+from mimem.verbalize.units import AMBIGUOUS_BARE, is_unit
 
 #: A block wider than this fraction of the text area spans the columns: a title, an abstract,
 #: a wide figure. Such blocks act as horizontal separators when rebuilding reading order.
@@ -67,6 +68,17 @@ CAPTION_RE = re.compile(
     re.IGNORECASE,
 )
 NUMBERED_HEADING_RE = re.compile(r"^\s*(\d+(?:\.\d+)*)\.?\s+(\S.*)$")
+
+#: A plain-type numbered heading longer than this is an item of a numbered list.
+MAX_PLAIN_HEADING_WORDS = 12
+
+#: How many points smaller than the body type a bold line may be and still be a heading. A
+#: journal's "Abstract" is often one point smaller; the labels in a plot are two or more.
+MAX_SMALLER_HEADING = 1.5
+
+#: The stamp arXiv prints up the margin of page one, in larger type than most titles. It was
+#: taken for the title, and the real title was then narrated as three sections.
+ARXIV_STAMP_RE = re.compile(r"^\s*arXiv:\d{4}\.\d{4,5}(?:v\d+)?\s*\[")
 APPENDIX_HEADING_RE = re.compile(r"^\s*(appendix|supplementary)\b", re.IGNORECASE)
 DOI_RE = re.compile(r"\b10\.\d{4,9}/[-._;()/:A-Z0-9]+\b", re.IGNORECASE)
 PAGE_NUMBER_RE = re.compile(r"^\s*[-—–]?\s*(?:page\s*)?(\d{1,4}|[ivxlcdm]+)\s*[-—–]?\s*$", re.I)
@@ -75,6 +87,11 @@ PAGE_NUMBER_RE = re.compile(r"^\s*[-—–]?\s*(?:page\s*)?(\d{1,4}|[ivxlcdm]+)\
 MATH_CHARS = set("=+−-×·/^∑∫∂∇√≈≤≥≠∞±⋅⟨⟩αβγδεθκλμνπρσςτφχψωΔΘΛΞΠΣΦΨΩ_{}")
 
 BOLD_FLAG = 1 << 4  # PyMuPDF span flag bit for bold
+SUPERSCRIPT_FLAG = 1 << 0
+
+#: Reference numbers set as a superscript: "12", "4,5", "9-12".
+_CITATION_RUN = re.compile(r"\s*\d{1,3}(?:\s*[,–-]\s*\d{1,3})*[,\s]*")
+_TO_SUPERSCRIPT = str.maketrans("0123456789", "⁰¹²³⁴⁵⁶⁷⁸⁹")
 
 
 class _RawBlock:
@@ -87,6 +104,7 @@ class _RawBlock:
         "font_max",
         "font_mode",
         "is_image",
+        "last_line_right",
         "page",
         "text",
         "xref",
@@ -103,6 +121,7 @@ class _RawBlock:
         bold_ratio: float = 0.0,
         is_image: bool = False,
         xref: int | None = None,
+        last_line_right: float | None = None,
     ) -> None:
         self.text = text
         self.bbox = bbox
@@ -112,6 +131,7 @@ class _RawBlock:
         self.bold_ratio = bold_ratio
         self.is_image = is_image
         self.xref = xref
+        self.last_line_right = last_line_right
         self.column: int | None = None
 
     @property
@@ -221,13 +241,14 @@ class PdfAdapter(Adapter):
             sizes: list[tuple[float, int]] = []
             bold_chars = 0
             total_chars = 0
+            last_line_right: float | None = None
             for line in blk.get("lines", []):
                 parts: list[str] = []
                 for span in line.get("spans", []):
                     text = span.get("text", "")
                     if not text:
                         continue
-                    parts.append(text)
+                    parts.append(_mark_superscript(text, span, "".join(parts)))
                     sizes.append((round(float(span.get("size", 0.0)), 1), len(text)))
                     total_chars += len(text)
                     if int(span.get("flags", 0)) & BOLD_FLAG:
@@ -235,6 +256,7 @@ class PdfAdapter(Adapter):
                 joined = "".join(parts).rstrip()
                 if joined.strip():
                     lines.append(joined)
+                    last_line_right = float(line["bbox"][2])
             if not lines:
                 continue
             out.append(
@@ -245,6 +267,7 @@ class PdfAdapter(Adapter):
                     font_max=max((s for s, _ in sizes), default=0.0),
                     font_mode=_weighted_mode(sizes),
                     bold_ratio=(bold_chars / total_chars) if total_chars else 0.0,
+                    last_line_right=last_line_right,
                 )
             )
         return out
@@ -371,6 +394,7 @@ class PdfAdapter(Adapter):
                         "font_size": rb.font_mode,
                         "font_max": rb.font_max,
                         "bold_ratio": round(rb.bold_ratio, 2),
+                        "last_line_right": rb.last_line_right,
                     },
                 )
             )
@@ -381,6 +405,8 @@ class PdfAdapter(Adapter):
         first_line = text.split("\n", 1)[0].strip()
 
         if PAGE_NUMBER_RE.match(text) and len(text) <= 12:
+            return BlockKind.PAGE_ARTIFACT, None
+        if ARXIV_STAMP_RE.match(text):
             return BlockKind.PAGE_ARTIFACT, None
         if CAPTION_RE.match(first_line):
             return BlockKind.CAPTION, None
@@ -425,12 +451,15 @@ class PdfAdapter(Adapter):
         if looks_like_prose and not NUMBERED_HEADING_RE.match(first_line):
             return None
         n_lines = rb.text.count("\n") + 1
-        if n_lines > 3:
-            return None
+        if n_lines > 3 or not re.search(r"[^\W\d_]{2}", rb.text):
+            return None  # "a)" and "0.015" are a panel letter and a tick label, whatever the type
 
         bigger = rb.font_mode > body_size + 0.6
         bold = rb.bold_ratio > 0.6
         numbered = NUMBERED_HEADING_RE.match(first_line)
+        if numbered and not _is_heading_number(numbered, emphasised=bigger or bold):
+            # Not a heading of any other kind either: bold "200 µm" is a scale bar.
+            return None
         appendixish = APPENDIX_HEADING_RE.match(first_line)
 
         if numbered and (bigger or bold or rb.font_mode >= body_size):
@@ -441,7 +470,9 @@ class PdfAdapter(Adapter):
             # Font-size ranking gives the level: bigger jump, shallower heading.
             delta = rb.font_mode - body_size
             return 1 if delta >= 3.0 else (2 if delta >= 1.5 else 3)
-        if bold and n_lines == 1 and len(first_line.split()) <= 10:
+        # Small bold type is a label inside a figure: "Pore width (nm)", "Cell B, dry".
+        small = rb.font_mode < body_size - MAX_SMALLER_HEADING
+        if bold and not small and n_lines == 1 and len(first_line.split()) <= 10:
             return 3
         return None
 
@@ -452,6 +483,46 @@ class PdfAdapter(Adapter):
             if m:
                 return m.group(0).rstrip(".,;")
         return None
+
+
+def _mark_superscript(text: str, span: dict[str, Any], before: str) -> str:
+    """Keep what the font says about a superscript, where losing it changes the meaning.
+
+    Extraction flattens "60%.¹⁹" to "60%.19", "CO₂.³⁸" to "CO2.38" and "(90 µm),⁴¹ as" to
+    "(90 µm),41 as", which were spoken as decimals and as "forty one attoseconds". The font
+    flag is the only evidence that tells them from numbers, and it is gone after this point.
+    After a letter or a digit a superscript may be an exponent, so those stay as they were.
+    """
+    if not int(span.get("flags", 0)) & SUPERSCRIPT_FLAG:
+        return text
+    if re.search(r"(?<![\w.])10$", before) and re.fullmatch(r"[-−–]?\d{1,2}\s*", text):
+        return f"^{text}"  # "10⁻³ to 10⁰ m" was "ten to three, one hundred metres"
+    # "Berg et al.¹⁷ find" is left for the citation pass, which knows its stop ends nothing.
+    if not _CITATION_RUN.fullmatch(text) or before.rstrip().endswith("al."):
+        return text
+    if not before.rstrip().endswith((".", ",", ";", ":")):
+        return text
+    return text.translate(_TO_SUPERSCRIPT)
+
+
+def _is_heading_number(match: re.Match[str], *, emphasised: bool) -> bool:
+    """Does this number number a section, or is it a quantity that happened to start a line?
+
+    In a manuscript where every line is its own block, "12 wt% binder. The slurry was
+    stirred" and "3.25 V. The pouch" were headings: forty of them in one paper, each cutting a
+    paragraph in half and opening a section of its own.
+    """
+    levels, rest = match.group(1).split("."), match.group(2)
+    if any(len(level) > 2 or level.startswith("0") for level in levels):
+        return False
+    first = rest.split()[0].split("/")[0].rstrip(".,;:)")
+    # "2 A comparison of" opens with an article; "2.0 A g-1" does not.
+    article = re.match(r"A\s+[a-z]{3,}", rest) is not None
+    if (first in AMBIGUOUS_BARE or is_unit(first)) and not article:
+        return False
+    if emphasised:
+        return rest[0].isalpha()
+    return rest[0].isupper() and (len(levels) > 1 or len(rest.split()) <= MAX_PLAIN_HEADING_WORDS)
 
 
 def _weighted_mode(sizes: list[tuple[float, int]]) -> float:

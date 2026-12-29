@@ -238,6 +238,19 @@ FUNCTION_WORDS = frozenset(
 MIN_NOT_PROSE_WORDS = 8
 
 
+#: The rows of a table, run together, do have a function word somewhere: a nomenclature list says
+#: "loss of capacity" and a table of lattice parameters has a column headed "a". Two minutes of
+#: peak positions were read out that way. In five battery papers no paragraph of prose this long
+#: had under a tenth of its words doing grammatical work without a full stop in it.
+MIN_TABLE_WORDS = 20
+MIN_FUNCTION_SHARE = 0.1
+_SENTENCE_END = re.compile(r"[a-z)\]%][.!?](?:\s|$)")
+
+
+def _function_words(words: list[str]) -> int:
+    return sum(w.lower().strip(".,;:()[]\u2019'\"") in FUNCTION_WORDS for w in words)
+
+
 def reads_as_prose(text: str) -> bool:
     """Would a person reading this aloud be reading sentences?
 
@@ -254,7 +267,14 @@ def reads_as_prose(text: str) -> bool:
     words = text.split()
     if len(words) < MIN_NOT_PROSE_WORDS:
         return True
-    return any(word.lower().strip(".,;:()[]\u2019'\"") in FUNCTION_WORDS for word in words)
+    stretches = _SENTENCE_END.split(text)
+    # With a full stop somewhere, the rows may have their caption on the end: ask for a longer run.
+    enough = MIN_TABLE_WORDS if len(stretches) == 1 else 2 * MIN_TABLE_WORDS
+    for stretch in stretches:
+        run = stretch.split()
+        if len(run) >= enough and _function_words(run) < MIN_FUNCTION_SHARE * len(run):
+            return False
+    return _function_words(words) > 0
 
 
 def _decide(block: Block) -> TriageDecision:

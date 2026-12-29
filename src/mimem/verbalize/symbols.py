@@ -33,6 +33,7 @@ OPERATORS = {
     "≈": " approximately ", "∼": " approximately ", "~": " approximately ",
     "≤": " less than or equal to ", "≥": " greater than or equal to ",
     "<": " less than ", ">": " greater than ", "=": " equals ",
+    "≪": " much less than ", "≫": " much greater than ", "⊤": " transpose ",
     "≠": " not equal to ", "±": " plus or minus ", "∓": " minus or plus ",
     "×": " times ", "·": " times ", "∙": " times ", "÷": " divided by ",
     "→": " leads to ", "←": " comes from ", "↔": " is in equilibrium with ",
@@ -63,7 +64,7 @@ OPERATORS = {
 #: mark gas and precipitate in a chemical equation -- which the equation handler has already
 #: reduced to prose by the time they are seen. None of them is ever said, and together they
 #: were 64 of 140 ``TTS-01`` failures across the corpus.
-DROP_CHARS = '§¶†‡•▪◦※★☆©®™|¦^_`{}[]()<>\\/*#$€£¥"¨˜´■□▲▼◆●∗∥‖⊥↑↓'
+DROP_CHARS = '§¶†‡•▪◦※★☆©®™|¦^_`{}[]()<>\\/*#$€£¥"¨˜´■□▲▼◆●∗∥‖⊥↑↓⟨⟩'
 
 #: Subscripted and superscripted symbols, written the way a source that kept its markup writes
 #: them: ``f_0``, ``C_rate``, ``x^2``. Dropping the marker leaves the index stranded as a bare
@@ -106,6 +107,8 @@ ABBREVIATIONS = {
     r"\bwrt\b": "with respect to",
     r"\bw\.r\.t\.": "with respect to",
     r"\band/or\b": "or",
+    # A carbonyl, sometimes drawn with a box-drawing character. "C equals O" is an equation.
+    r"\b(?-i:C)\s?[=═]\s?(?-i:(?=[OCN]\b))": "C double bond ",
     # "et al." is handled in `mimem.verbalize.citations`, not here. It has to run *before*
     # superscript-marker stripping so that "Heimes et al.24" becomes "Heimes and colleagues24"
     # in time for the lower-case-letter guard to recognise the marker.
@@ -162,6 +165,13 @@ def repair_diacritics(text: str) -> str:
     return _COMBINING.sub("", unicodedata.normalize("NFC", repaired))
 
 
+#: Ten raised to a power, with the superscript still showing.
+_POWER = re.compile(r"(?<![\w.])10(⁻?[⁰¹²³⁴⁵⁶⁷⁸⁹]{1,2})(?![⁰¹²³⁴⁵⁶⁷⁸⁹])")
+
+#: Invisible by definition. A TeX font's tall brackets are extracted as these.
+_VARIATION_SELECTOR = re.compile("[\ufe00-\ufe0f]")
+
+
 def normalize(text: str) -> str:
     """Fold compatibility look-alikes onto the code points the rest of the pipeline expects.
 
@@ -175,7 +185,12 @@ def normalize(text: str) -> str:
 
     Idempotent, so calling it again inside a later stage costs nothing.
     """
-    return drop_private_use(repair_diacritics(unicodedata.normalize("NFKC", text)))
+    # Folding "10⁻⁸" gives "10-8", which is a range.
+    text = _POWER.sub(lambda m: "10^" + unicodedata.normalize("NFKC", m.group(1)), text)
+    # Folding an ellipsis gives three stops: "k = 1…10" was then "one.10".
+    text = re.sub(r"(?<=\d)\s*…\s*(?=\d)", " to ", text)
+    text = unicodedata.normalize("NFKC", _VARIATION_SELECTOR.sub("", text)).replace("―", "—")
+    return drop_private_use(repair_diacritics(text))
 
 
 def expand_mid_sentence_etc(text: str) -> str:

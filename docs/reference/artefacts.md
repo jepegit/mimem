@@ -93,7 +93,8 @@ The retrieval pool, and the seed for reviewing later.
       "prompt_type": "definition",
       "difficulty": 0.62,
       "section_id": "b_85427b952b31",
-      "spans": [{ "block_id": "b_1f77b4d0aa93", "char_start": 0, "char_end": 118, "page": 4 }]
+      "spans": [{ "block_id": "b_1f77b4d0aa93", "char_start": 0, "char_end": 118, "page": 4 }],
+      "edition": 2
     }
   ]
 }
@@ -104,6 +105,9 @@ and spells numbers out. `written_answer` is the sentence as the paper wrote it, 
 units and citations, and it is what `mimem quiz`, the Study page and the assistant show you.
 `written_prompt` is the question in the same form. Programmes built before these existed do not
 have them, and show the spoken form until they are built again.
+
+`edition` is the round of improvements the programme was built with. It goes up when a change to
+mimem only helps papers that are built again, and is missing on cards from before it was recorded.
 
 `prompt_type` is `definition`, `mechanism`, `distinction`, `value` or `recall`, and it is how the
 response-congruence rule stays checkable: if the target is a mechanism, the question asks for a

@@ -35,6 +35,7 @@ from dotenv import dotenv_values
 
 from mimem.assistant.review import ReviewLog
 from mimem.assistant.workspace import DEFAULT_WORKSPACE, WORKSPACE_ENV
+from mimem.ir import script
 from mimem.quiz import RECALL_DB_NAME
 from mimem.schedule import REVIEWS_NAME
 
@@ -42,9 +43,10 @@ REPO = Path(__file__).resolve().parents[1]
 SERVICE = "mimem"
 DATA_ENV = "MIMEM_DOCKER_DATA"
 
-#: A field on every question card built since PR 76, the newest change that a paper has to be built
-#: again to get. **When a later change also needs a rebuild, name something only it writes.**
-NEWEST_CARD_FIELD = "written_prompt"
+#: The round of improvements a paper built with this code gets. It is raised in
+#: ``mimem.ir.script`` when a change is only worth having in a rebuilt paper, so there is nothing
+#: to change here. Code from before editions were recorded is the first round.
+EDITION: int = getattr(script, "CARD_EDITION", 1)
 
 #: The small files whose contents are needed. Everything else is only hashed.
 READ_WHOLE = {REVIEWS_NAME, "programme.json", "job.json", "cards.json"}
@@ -253,6 +255,11 @@ class Paper:
     ai: bool
 
 
+def edition_of(card: dict[str, Any]) -> int:
+    """The round of improvements this card was built with; 0 for all before PR 76."""
+    return int(card.get("edition") or ("written_prompt" in card))
+
+
 def papers_to_rebuild(snapshot: Snapshot) -> list[Paper]:
     """Papers built before the newest improvement, unless a newer build of the same one exists.
 
@@ -272,7 +279,7 @@ def papers_to_rebuild(snapshot: Snapshot) -> list[Paper]:
         )
         document = snapshot.hashes.get(f"programmes/{paper_id}/{paper.source}", paper_id)
         same_paper = (document, paper.profile)
-        if any(NEWEST_CARD_FIELD in card for card in cards.get(paper_id, {}).get("cards", [])):
+        if any(edition_of(card) >= EDITION for card in cards.get(paper_id, {}).get("cards", [])):
             current.add(same_paper)
         else:
             old[paper] = same_paper

@@ -44,7 +44,7 @@ def paper(
     """The files of one finished paper, as the app leaves them."""
     card: dict[str, Any] = {"id": "k_1", "prompt": "What?", "answer": "ten"}
     if current:
-        card["written_prompt"] = "What?"
+        card |= {"written_prompt": "What?", "edition": tool.EDITION}
     record = {"id": name, "source": "paper.pdf", "profile": profile, "title": f"About {name}"}
     job = {"id": name, "status": "done", "options": {"profile": profile, "ai": True}}
     folder = f"programmes/{name}"
@@ -291,6 +291,26 @@ def _listed(files: dict[str, bytes], tmp_path: Path) -> list[str]:
 def test_only_papers_from_before_the_improvements_are_listed(tmp_path: Path) -> None:
     files = paper("old", current=False) | paper("new", current=True)
     assert _listed(files, tmp_path) == ["old"]
+
+
+def test_a_new_round_of_improvements_lists_the_papers_from_the_round_before(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    files = paper("before", current=True)
+    monkeypatch.setattr(tool, "EDITION", tool.EDITION + 1)
+    files |= paper("after", current=True)
+    assert _listed(files, tmp_path) == ["before"]
+
+
+def test_cards_from_before_editions_were_recorded_count_as_the_first(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    files = paper("a", current=True)
+    files["programmes/a/cards.json"] = b'{"cards": [{"id": "k_1", "written_prompt": "What?"}]}'
+    monkeypatch.setattr(tool, "EDITION", 1)
+    assert _listed(files, tmp_path) == []
+    monkeypatch.setattr(tool, "EDITION", 2)
+    assert _listed(files, tmp_path) == ["a"]
 
 
 def test_a_paper_already_rebuilt_is_not_listed_again(tmp_path: Path) -> None:

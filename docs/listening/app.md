@@ -33,6 +33,33 @@ Your programmes and review answers live in a Docker volume called `mimem-data`, 
 
 Speech works with no network once the image is built: the voice is inside it.
 
+### Update the app
+
+From the repository folder, in PowerShell or any other terminal ([uv](https://docs.astral.sh/uv/)
+is needed for this):
+
+```bash
+git pull
+uv run python tools/update_app.py
+```
+
+This is a preview, and changes nothing. It says what the app holds, what the update would do, and
+which papers are worth building again. To go ahead:
+
+```bash
+uv run python tools/update_app.py --apply
+```
+
+It builds the new version while the old one runs, starts it, and checks that no paper or answer is
+missing. **The first time, it also moves the app's data** out of the Docker volume into `mimem` in
+your home folder, so that [`mimem quiz` counts your answers](#share-answers-with-mimem-quiz). It
+copies, compares every file with the original, and never changes the volume. If the folder already
+holds other mimem data, or anything else is in the way, it stops and says so.
+
+**Papers to build again.** A finished paper does not change when the app does. The list gives each
+paper's file, to upload again with the same choices. The old copy stays in the Library. To take it
+out, move its folder out of `programmes`: your answers are not in there.
+
 ### Turning on Claude in Docker
 
 The container cannot see the Claude login on your computer, so it uses a subscription token
@@ -91,7 +118,10 @@ on your computer. The one to use is `mimem` in your home folder, where the quiz 
 MIMEM_DOCKER_DATA=C:/Users/you/mimem
 ```
 
-**If it has**, move them first, as below. The steps copy, so the volume keeps everything as it was.
+**If it has**, move them first. [`tools/update_app.py`](#update-the-app) does it for you, with a
+check after each step.
+
+**To move them by hand**, follow the steps below. They copy, so the volume keeps everything as it was.
 They are for Windows PowerShell, in the repository folder. On macOS and Linux, use `ls` for
 `Get-ChildItem` and `mkdir -p` for `New-Item`, and the same `docker` commands.
 

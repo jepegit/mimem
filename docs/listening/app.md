@@ -359,7 +359,7 @@ accepted. EPUB also needs `--extra epub` in the `uv sync` command above.
 
 mimem's handling of numbers, units and symbols was tuned on a few fields, so a paper from
 somewhere else (genomics, astrophysics, economics, law) can come out with notation spoken
-wrongly: “Gb” read as “gigabar”, “10^-8” as “ten minus eight”, a “⊙” left in the audio.
+wrongly: “Gb” read as “gigabar”, “10^{12}” as “ten twelve”, a “⊙” left in the audio.
 
 After every build the result page has a section **Paper from an unfamiliar field?** with a
 one-line verdict (“Looks fine” or “N likely problems”) and the main findings. Download

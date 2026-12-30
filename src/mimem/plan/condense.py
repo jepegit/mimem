@@ -49,7 +49,9 @@ _CLAIM = re.compile(
 )
 
 #: A finished sentence, allowing for a closing bracket and a superscript citation after the stop.
-_FINISHED = re.compile(r"[.!?:][)\]\"'\u201d\u2019]*\s*(?:\d[\d,\s\u2013-]*)?$")
+_FINISHED = re.compile(
+    r"[.!?:][)\]\"'\u201d\u2019]*\s*(?:[\d⁰¹²³⁴⁵⁶⁷⁸⁹][\d⁰¹²³⁴⁵⁶⁷⁸⁹,\s\u2013-]*)?$"
+)
 
 #: Kinds that are read out as the paper's prose, and so can stand or fall on their own.
 _PROSE = frozenset({BlockKind.PARAGRAPH, BlockKind.LIST_ITEM, BlockKind.UNKNOWN})

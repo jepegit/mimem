@@ -69,6 +69,41 @@ MIN_SUPPORT_WORDS = 6
 MAX_SUPPORT_WORDS = 35
 
 
+#: How a piece of a sentence starts: in lower case, on punctuation, or on the label of a panel.
+#: A word like "pH" or "n-type" may open a real one.
+_STARTS_MID = re.compile(
+    r"^(?:[a-z]{2,}\b(?!-)|a\s|[,;:)•·]|\([a-z]\)|\d+\s+\d+|[^\s(]+(?:\s[^\s(]+)?\)\s)"
+)
+
+#: How a sentence ends when the rest of it is somewhere else: "dried at night, with an".
+_ENDS_OPEN = re.compile(
+    r"(?:[,(\u2013-]|\b(?:a|an|the|of|in|on|at|to|by|for|from|with|and|or|that|which|as|than|is|are))$"
+)
+
+_ENDS_WHOLE = re.compile(
+    r"[.!?][\"')\]\u201d\u2019]*"
+    r"(?:\[[\d,\s\u2013-]+\]|[\d⁰¹²³⁴⁵⁶⁷⁸⁹][\d⁰¹²³⁴⁵⁶⁷⁸⁹,\s\u2013-]*)?$"
+)
+
+#: What a sentence cut off at its end loses. More than any role or number can win back, so it is
+#: used only where the paper has nothing whole to say.
+CUT_OFF_PENALTY = 2.0
+
+
+def is_fragment(text: str) -> bool:
+    """Is this one half of something?
+
+    A caption's panel list and a line of a table reach here as prose, and were read out as the
+    answer to a question: "(c) for the coated and the bare foil of", "10 30 50 cell
+    number". Nobody can recall that, so it never supports a concept.
+    """
+    return bool(_STARTS_MID.match(text) or _ENDS_OPEN.search(text))
+
+
+def _completeness(text: str) -> float:
+    return 0.0 if _ENDS_WHOLE.search(text) else -CUT_OFF_PENALTY
+
+
 @dataclass(frozen=True)
 class Support:
     """One source sentence that says something about one concept."""
@@ -206,7 +241,9 @@ def best_sentence(
             ).strip()
             if len(spoken.split()) < MIN_SUPPORT_WORDS:
                 continue
-            score = weight + _informativeness(raw)
+            score = weight + _informativeness(raw) + _completeness(raw)
+            if is_fragment(raw):
+                score -= CUT_OFF_PENALTY
             if best is None or score > best.score:
                 best = Support(
                     concept_id="",
@@ -247,7 +284,7 @@ def gather(
         for start, end in sentences_of(block):
             raw = block.text[start:end].strip()
             words = len(raw.split())
-            if not (MIN_SUPPORT_WORDS <= words <= MAX_SUPPORT_WORDS):
+            if not (MIN_SUPPORT_WORDS <= words <= MAX_SUPPORT_WORDS) or is_fragment(raw):
                 continue
             mentioned = concepts_in(raw, patterns)
             if not mentioned:
@@ -266,6 +303,7 @@ def gather(
                 page=block.page,
             )
             score = weight + _informativeness(raw) + (0.8 if definitional else 0.0)
+            score += _completeness(raw)
             for cid in mentioned:
                 pool[cid].append(
                     Support(

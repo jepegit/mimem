@@ -87,12 +87,29 @@ _NUMBER_BEFORE = re.compile(r"\d[\d,.]*\s*$")
 #: A number and the units after it, set apart by spaces: "0 m C-0.5 s-0.5", "820 mAh g-1".
 _UNIT_CHAIN = re.compile(
     r"(?<![\w.])(\d[\d,.]*)"
-    r"((?:\s+[A-Za-zΩµμÅ]{1,4}(?:[-−]\d(?:\.\d+)?|[23])?(?!\w|\.\d))+)"
+    r"((?:\s+[A-Za-zΩµμÅ]{1,4}(?:[-−–]\d(?:\.\d+)?|[23])?(?!\w|\.\d))+)"
 )
 
 #: Capitals that, with a whole number after a dash, are as likely to name a sample or a figure as
 #: to be a unit: "after 5 h A-1 failed".
 _LABEL_LIKE = AMBIGUOUS_BARE | {"A", "N", "W"}
+
+#: "C/3" was "C three", which is also how a listener hears "3C": a slow charge, and one nine times
+#: as fast.
+_C_RATE = re.compile(r"(?<![\w/])C\s?/\s?(?=\d)")
+
+#: A power of ten standing on its own, "10^-2", and the dash of a range of them.
+_POWER_OF_TEN = re.compile(
+    r"(?<![\w.])10\^([-−–]?)(\d{1,2})(?!\.?\d)"
+    rf"(?:(?P<dash>\s*[-–—]\s*(?=10\^))|\s*(?P<unit>{UNIT_TOKEN.pattern}))?"
+)
+
+#: "0.35 A h" and "3 mA h g-1": one unit, written as the two it is made of.
+_SPACED_HOURS = re.compile(r"(?<=\d)(\s+[mk]?[AW]) h\b(?![-−–]\d)")
+
+#: "9.1 mΩat rest": the space after an ohm sign set in a symbol font is lost in extraction, and the
+#: unit was then unknown and read as "m omega".
+_WELDED_OHM = re.compile(r"(?<=\d)(\s*[kMmµμ]?Ω)([a-z]+)")
 
 _POWER_WORDS = {"1": "", "2": "square ", "3": "cubic "}
 
@@ -108,7 +125,7 @@ def _spaced_units(match: re.Match[str]) -> str:
     out = match.group(1)
     tokens = re.findall(r"\s+\S+", match.group(2))
     for i, token in enumerate(tokens):
-        stem, _, power = token.strip().replace("−", "-").partition("-")
+        stem, _, power = token.strip().replace("−", "-").replace("–", "-").partition("-")
         root = spoken_root(stem.rstrip("23"))
         if root is None:
             return out + "".join(tokens[i:])
@@ -122,6 +139,18 @@ def _spaced_units(match: re.Match[str]) -> str:
         else:
             out += token
     return out
+
+
+def _split_welded_ohm(match: re.Match[str]) -> str:
+    # "Ωm" and "Ωcm" are resistivities.
+    unit, word = match.groups()
+    return match.group(0) if spoken_root(word) else f"{unit} {word}"
+
+
+def _power_of_ten(match: re.Match[str]) -> str:
+    minus = "minus " if match.group(1) else ""
+    words = f"ten to the power {minus}{int_to_words(int(match.group(2)))}"
+    return f"{words} to " if match["dash"] else _attach_unit("2", match["unit"], words)
 
 
 def _under_thousand(n: int) -> str:
@@ -372,8 +401,13 @@ class NumberVerbalizer:
         return _attach_unit(m["v"], m.group("u4"), words)
 
     def __call__(self, text: str) -> str:
+        text = _C_RATE.sub("C over ", text)
+        text = _SPACED_HOURS.sub(r"\1h", text)
+        text = _WELDED_OHM.sub(_split_welded_ohm, text)
         text = _UNIT_CHAIN.sub(_spaced_units, text)
         for pattern, kind in self._passes:
+            if kind == "plusminus":  # after "2.5 x 10^-3", which is one number
+                text = _POWER_OF_TEN.sub(_power_of_ten, text)
             text = pattern.sub(lambda m, k=kind: self._handle(k, m), text)  # type: ignore[misc]
         return text
 

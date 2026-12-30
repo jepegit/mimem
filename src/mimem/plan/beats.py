@@ -33,6 +33,7 @@ from mimem.ir import (
     TriageAction,
     beat_id,
 )
+from mimem.ir.script import CARD_EDITION
 from mimem.plan.support import Support
 from mimem.verbalize import verbalize_block, verbalize_text
 
@@ -713,6 +714,7 @@ def topic_card(
         subject=subject,
         prompt=factory.speak(question),
         written_prompt=question,
+        edition=CARD_EDITION,
         answer=factory.speak(f"Here's the answer about {subject}.") + f" {support.spoken}",
         written_answer=support.written,
         prompt_type=PromptType.RECALL,
@@ -763,6 +765,7 @@ def make_card(
         subject=term,
         prompt=factory.speak(question),
         written_prompt=question,
+        edition=CARD_EDITION,
         answer=answer,
         written_answer=support.written,
         prompt_type=prompt_type,

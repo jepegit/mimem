@@ -21,7 +21,9 @@ item of a list than a stacked heading, and splitting a list into headings would 
 from __future__ import annotations
 
 import re
+from collections import Counter
 
+from mimem.clean.sections import role_for_heading
 from mimem.ir import Block, BlockKind, Document, block_id
 
 _STAGE = "headings"
@@ -29,6 +31,79 @@ _STAGE = "headings"
 #: A line that begins a numbered subsection: "2.1.1. Public Datasets", "3.1 Early Warning".
 #: At least two levels, so an ordinary numbered list item does not qualify.
 STACKED_HEADING = re.compile(r"^\s*\d+(?:\.\d+)+\.?\s+\S")
+
+
+#: A heading printed this often is the header row of a table that runs over several pages.
+MIN_REPEATED_LABEL = 3
+
+
+def demote_repeated_labels(doc: Document) -> Document:
+    """Turn bold table headers back into text.
+
+    "Composition", "Key" and "Performance" head the columns of a table on each of its pages, and
+    each of them opened a section: "Part nine. Composition. Part eleven. Composition." A numbered
+    heading, or one that names a part of a paper, is left alone.
+    """
+    headings = [b for b in doc.blocks if b.kind is BlockKind.HEADING]
+    counts = Counter(b.text.strip().lower() for b in headings)
+    demoted = 0
+    for block in headings:
+        text = block.text.strip()
+        if counts[text.lower()] < MIN_REPEATED_LABEL or role_for_heading(text) is not None:
+            continue
+        block.kind, block.level = BlockKind.PARAGRAPH, None
+        block.attrs["repeated_label"] = True
+        demoted += 1
+    if demoted:
+        doc.note(
+            _STAGE,
+            f"{demoted} repeated labels (a table's header row) are not headings",
+            stage="clean",
+        )
+    return doc
+
+
+#: "3.2. Slurry mixing. Every batch was stirred": a heading set on the same line as the
+#: paragraph it opens. The whole line was the name of the part, and was said four times.
+RUN_IN_HEADING = re.compile(
+    r"^\s*(?P<title>\d+(?:\.\d+)+\.?\s+[A-Z][^.!?]{2,80}\.)\s+(?P<body>[A-Z]\S*(?:\s+\S+){3,})$",
+    re.DOTALL,
+)
+
+
+def split_run_in_headings(doc: Document) -> Document:
+    """Give the paragraph that starts on its heading's line back to the text."""
+    out: list[Block] = []
+    for block in doc.blocks:
+        match = RUN_IN_HEADING.match(block.text) if block.kind is BlockKind.HEADING else None
+        if match is None:
+            out.append(block)
+            continue
+        out.append(
+            block.model_copy(
+                update={
+                    "id": block_id(block.kind.value, block.page, block.order, match["title"]),
+                    "text": match["title"],
+                }
+            )
+        )
+        out.append(
+            block.model_copy(
+                update={
+                    "id": block_id("paragraph", block.page, block.order, match["body"]),
+                    "kind": BlockKind.PARAGRAPH,
+                    "level": None,
+                    "text": match["body"],
+                    "attrs": {**block.attrs, "split_from": block.id},
+                }
+            )
+        )
+    split = len(out) - len(doc.blocks)
+    if split:
+        doc.blocks = out
+        doc.renumber()
+        doc.note(_STAGE, f"split {split} heading(s) from the text on their line", stage="clean")
+    return doc
 
 
 def split_stacked_headings(doc: Document) -> Document:

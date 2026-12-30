@@ -96,6 +96,10 @@ COMPOUND_UNITS: dict[str, tuple[str, str]] = {
     "at%": ("atomic percent", "atomic percent"),
     "vol%": ("volume percent", "volume percent"),
     "N": ("newton", "newtons"),
+    "mM": ("millimolar", "millimolar"),
+    "µM": ("micromolar", "micromolar"),
+    "μM": ("micromolar", "micromolar"),
+    "nM": ("nanomolar", "nanomolar"),
     "ohm": ("ohm", "ohms"),
     "Ohm": ("ohm", "ohms"),
     # "C" and "M" are deliberately absent. A bare C is a C-rate to an electrochemist, coulombs
@@ -248,6 +252,11 @@ def _welded_words(stem: str, exponent: int, plural: bool) -> str | None:
 AMBIGUOUS_BARE = frozenset({"C", "T", "S", "F", "H", "M", "B"})
 
 
+#: Units that are also words, and in a paper are the word: "in batch 7 as well as" was "seven
+#: attoseconds well as".
+_ORDINARY_WORDS = frozenset({"as", "am"})
+
+
 def spoken_unit(symbol: str, *, plural: bool = True) -> str | None:
     """Spoken form of a unit expression, or ``None`` if this is not a unit.
 
@@ -255,7 +264,7 @@ def spoken_unit(symbol: str, *, plural: bool = True) -> str | None:
     knows that the word after a number is ordinary prose ("5 cells") and not a unit.
     """
     symbol = symbol.strip()
-    if not symbol or symbol in AMBIGUOUS_BARE:
+    if not symbol or symbol in AMBIGUOUS_BARE or symbol in _ORDINARY_WORDS:
         return None
     if symbol.endswith("%"):
         symbol = re.sub(r"[.\s]", "", symbol)

@@ -7,7 +7,7 @@ icon: lucide/microscope
 The deterministic stages were tuned on a few fields: battery electrochemistry first, then
 materials science and some medicine. A paper from somewhere else (genomics, astrophysics,
 economics, law) usually builds without errors and still comes out spoken wrongly in places:
-`Gb` read as "gigabar", `10^-8` as "ten minus eight", `H₀` as "henries to the power zero".
+`Gb` read as "gigabar", `10^{12}` as "ten twelve", `H₀` as "henries to the power zero".
 Someone who is not from the field cannot hear the mistake.
 
 The fix is **not** to have a model write rules or schemas while the build runs. Numbers and
@@ -39,7 +39,7 @@ The top line is either **Looks fine** or **N likely problems**. Each finding has
   should check it (a unit reading that is right in physics but maybe not here).
 - a **count**, which is the number of distinct sentences affected.
 - up to five **examples**. Each one gives the sentence, what exactly is wrong (often with the
-  current reading, such as `10^-8 → "ten minus eight"`), and the **beat** and **source block** it
+  current reading, such as `10^{12} → "ten twelve"`), and the **beat** and **source block** it
   came from. `uv run mimem explain out/paper --beat <beat id>` shows the beat, the rules that
   made it and the source sentence behind it.
 - **Handled in**: the module to change.
@@ -56,7 +56,7 @@ in this repository. It contains the steps below and every field-specific example
 | --- | --- | --- | --- |
 | `symbols` | a character such as ⊙, λ or ∝ reached the audio unchanged | `GREEK`, `OPERATORS` or `DROP_CHARS` in `src/mimem/verbalize/symbols.py` | SYM-01, TTS-01 |
 | `latex` | TeX markup was spoken: "frac", a backslash command | `src/mimem/verbalize/symbols.py` (`SUB_SUPER_RE`, `verbalize_indices`) or a new pass in `src/mimem/verbalize/__init__.py` | TTS-01 |
-| `exponents` | `10^-8`, `σ^2` or `10⁻⁸` lost "to the power" | the scientific pass in `src/mimem/verbalize/numbers.py` | NUM-01, NUM-02 |
+| `exponents` | `10^{12}` or `10^10.6` lost "to the power" | the scientific pass in `src/mimem/verbalize/numbers.py` | NUM-01, NUM-02 |
 | `unit-powers` | `km s⁻¹ Mpc⁻¹` came out as "kilometres per second Mpc minus one" | `BASE_UNITS` in `src/mimem/verbalize/units.py`, or `_spaced_units` in `numbers.py` | NUM-03 |
 | `unknown-units` | a number is followed by a unit the lexicon does not know (`nM`, `bp`) | `BASE_UNITS` or `COMPOUND_UNITS` in `src/mimem/verbalize/units.py` | NUM-03 |
 | `unit-readings` | a symbol was expanded to a unit that may be wrong for this field (`kb` → "kilobar") | `src/mimem/verbalize/units.py`; a reading that differs between fields belongs in the listener lexicon | NUM-03, SYM-03 |
@@ -98,7 +98,8 @@ For each example in the report:
 
 `tests/fixtures/fields/unfamiliar-field-paper.md` is a short made-up paper written in genomics
 and astrophysics notation. (It is outside `tests/fixtures/docs/`, which is the evaluation corpus
-and must build with no lint errors; this one is meant to fail.) Its report starts like this:
+and must build with no lint errors; this one is meant to fail.) Its report started like this before
+the fix below:
 
 ```text
 6 likely problems (3 things worth a look).
@@ -109,7 +110,7 @@ and must build with no lint errors; this one is meant to fail.) Its report start
   [likely-problem] Lint TTS-01 (errors) (2)
 ```
 
-Take the second finding. Its first example is:
+Take the second finding. It has since been fixed, and shows the whole route. Its first example was:
 
 > **10^-8 → "ten minus eight"**: "We report a non-coding variant upstream of BRCA1 that is
 > associated with early-onset disease (p < 10^-8) in a cohort of 41 233 carriers."
@@ -129,15 +130,14 @@ def test_a_bare_power_of_ten_keeps_its_exponent(profile: Profile) -> None:
     assert "ten to the power minus eight" in spoken
 ```
 
-Today it fails, because `verbalize_text` returns "significant at p less than ten minus eight in
+It failed, because `verbalize_text` returned "significant at p less than ten minus eight in
 the cohort".
 
 **The fix** is a new pass in `NumberVerbalizer`, placed before `plain`, that matches `10` followed
-by a caret or superscript exponent and reuses `_scientific_words` for the spoken form. A comment
-above it records the genomics p-value that needed it. Then rerun the four commands, rebuild, and
-check that the example has gone from `field-report.md`. The `σ^2` example in the same finding
-needs a different fix, a caret after a letter in `symbols.py`. That makes it a second test and a
-second change.
+by a caret or superscript exponent (`_POWER_OF_TEN`). A comment above it records
+what needed it. Then rerun the four commands, rebuild, and check that the example has gone from `field-report.md`. The `10^10.6` example in the same
+finding needs a different fix, an exponent with decimals. That makes it a second test and a second
+change.
 
 ## Why the report is built this way
 

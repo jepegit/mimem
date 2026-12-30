@@ -318,6 +318,7 @@ PHRASE_BOUNDARY_VERBS = frozenset(
         "assigned",
         "related",
         "corresponding",
+        "illustrated",
         # -- and a preposition the stop list missed --------------------------------------------
         "against",
         "above",
@@ -382,6 +383,9 @@ def _is_phrase_like(words: list[str]) -> bool:
         return False
     boundary = STOPWORDS | PHRASE_BOUNDARY_VERBS
     if words[0].lower() in boundary or words[-1].lower() in boundary:
+        return False
+    # "mAh cm⁻²" loses its exponent to the tokenizer and is left as two units.
+    if all(is_unit(w) for w in words):
         return False
     phrase = " ".join(words).lower()
     if phrase in NON_CONCEPTS or _INTERNAL_COORDINATOR.search(phrase):

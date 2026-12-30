@@ -20,6 +20,7 @@ from mimem.ir import Block, BlockKind, TriageAction
 from mimem.verbalize.citations import (
     count_superscript_citations,
     strip_identifiers,
+    strip_marked_citations,
     verbalize_citations,
 )
 from mimem.verbalize.formulas import spoken_formula, verbalize_formulas
@@ -88,7 +89,8 @@ def verbalize_text(
     # Before anything reads a character: fold the look-alikes, so that every stage below sees
     # one spelling of each symbol. Subscript digits are the case that matters -- they have to
     # become digits before the number verbalizer runs, or they reach the audio track as digits.
-    text = normalize(text)
+    # The markers a PDF kept superscript go first, because folding is what would hide them.
+    text = normalize(strip_marked_citations(text))
     # The listener's lexicon goes first, before anything else can claim a token. Rule SYM-03
     # says a domain term wins over every default, and it cannot win if the number verbalizer
     # has already turned "NMC811" into "NMC eight one one" on its own terms.

@@ -228,6 +228,11 @@ class Section(Base):
         return [b for seg in self.segments for b in seg.beats]
 
 
+#: Raise this when a change means a paper has to be built again to benefit from it. 2 is the round
+#: that came out of five real arXiv papers: whole paragraphs, whole answers, no reference lists.
+CARD_EDITION = 2
+
+
 class Card(Base):
     """A retrieval item (rule RET-05). The seed for part two's scheduler.
 
@@ -243,6 +248,9 @@ class Card(Base):
     ``written_answer`` is the source's own sentence, digits and all (rule NUM-06), for anything
     that shows the card on a screen. ``written_prompt`` is the question in the same form. Each is
     ``None`` on cards from builds that predate it.
+
+    ``edition`` says which round of improvements the build had. It is what lets a tool list the
+    papers worth building again, which the other fields cannot show when only the wording changed.
     """
 
     id: str
@@ -256,6 +264,7 @@ class Card(Base):
     difficulty: float = 0.0
     section_id: str | None = None
     spans: list[Span] = Field(default_factory=list)
+    edition: int | None = None  # CARD_EDITION at build time; None before it was recorded
 
 
 class ScheduledReview(Base):

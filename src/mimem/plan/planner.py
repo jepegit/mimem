@@ -261,6 +261,7 @@ def _plan(
     _retarget_transitions(ctx, script)
     if profile.fit_to_budget:
         _name_folded_sections(ctx, script)
+        _split_at_section_changes(ctx, script)
     _retime_orientation(ctx, script, prequestions, problem)
 
     # 14. the exposure log and the hand-off to part two (SPC-03).
@@ -369,6 +370,9 @@ def _place_figures(blocks: list[Block]) -> list[Block]:
     return out
 
 
+_PROSE_KINDS = frozenset({BlockKind.PARAGRAPH, BlockKind.LIST_ITEM, BlockKind.UNKNOWN})
+
+
 def _merge_fragments(
     groups: list[tuple[Block | None, list[Block]]],
     *,
@@ -383,7 +387,10 @@ def _merge_fragments(
     for heading, blocks in groups:
         words = sum(len(b.text.split()) for b in blocks)
         above = sum(len(b.text.split()) for b in out[-1][1]) if out else 0
-        if words < MIN_SECTION_WORDS and out and not (pack and above >= PACK_WORDS):
+        # A heading whose every passage was left out may still have a figure under it, and there is
+        # nothing in that to ask a question about (rule STR-06).
+        stands = pack and above >= PACK_WORDS and any(b.kind in _PROSE_KINDS for b in blocks)
+        if words < MIN_SECTION_WORDS and out and not stands:
             previous_heading, previous_blocks = out[-1]
             out[-1] = (previous_heading, previous_blocks + blocks)
             continue
@@ -1181,6 +1188,52 @@ def _split_oversized(ctx: _Context, script: Script) -> None:
         for segment in section.segments:
             out.extend(_split(ctx, segment, section.title, bounds.hard_max, bounds.target_max))
         section.segments = out
+
+
+def _split_at_section_changes(ctx: _Context, script: Script) -> None:
+    """Split a segment that naming its folded sections pushed over the hard maximum (SEG-01).
+
+    :func:`_name_folded_sections` has to come after the passes that size segments, and each name
+    it adds takes three seconds, so the skim of a short paper shipped at 102 seconds against a
+    maximum of 100. The names are also the best places to cut, and the name becomes the
+    transition that a boundary needs (SEG-02).
+    """
+    bounds = ctx.profile.segments
+    for section in script.sections:
+        out: list[Segment] = []
+        for segment in section.segments:
+            rest = segment
+            while rest.est_seconds > bounds.hard_max:
+                cut = _section_change(rest, bounds.hard_max)
+                if cut is None:
+                    break
+                name = rest.beats[cut]
+                name.type = BeatType.TRANSITION
+                name.rules = [*name.rules, "SEG-02", "PAU-03"]
+                tail = Segment(
+                    id=f"{rest.id}n", section_id=rest.section_id, beats=rest.beats[cut + 1 :]
+                )
+                rest.beats = rest.beats[: cut + 1]
+                out.append(rest)
+                rest = tail
+            out.append(rest)
+        section.segments = out
+
+
+def _is_section_change(beat: Beat) -> bool:
+    return beat.provenance is not None and beat.provenance.generator == "template:section-change"
+
+
+def _section_change(segment: Segment, hard_max: float) -> int | None:
+    """The last announcement of a folded section that keeps what is before it in bounds."""
+    running, found = 0.0, None
+    for i, beat in enumerate(segment.beats):
+        running += beat.total_seconds
+        if running > hard_max:
+            break
+        if beat.type is BeatType.POSITION and _is_section_change(beat):
+            found = i
+    return found
 
 
 def _merge_undersized(ctx: _Context, script: Script) -> None:

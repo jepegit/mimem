@@ -148,7 +148,9 @@ def _recapitalise(text: str, original: str) -> str:
         return text
     if original[:1].isupper() and text[:1].islower():
         text = text[0].upper() + text[1:]
-    return re.sub(r"([.!?]\s+)([a-z])", lambda m: m.group(1) + m.group(2).upper(), text)
+    # "6.2 kg vs. only 1.5 kg" became "versus Only": the stop belongs to the abbreviation.
+    stop = r"((?<!\bvs)(?<!\bca)(?<!\bcf)(?<!\bi\.e)(?<!\be\.g)[.!?]\s+)([a-z])"
+    return re.sub(stop, lambda m: m.group(1) + m.group(2).upper(), text)
 
 
 def _as_subject(match: re.Match[str]) -> str:
@@ -242,6 +244,16 @@ _SUPERSCRIPT_AFTER_STOP = re.compile(
     rf"(?P<before>[A-Za-z][)\],\"'”’]*[.!?])(?P<run>{_RUN})(?![A-Za-z])"
 )
 
+#: A marker the PDF adapter kept superscript because the font said so. It needs no evidence from
+#: the rest of the document, and has to go before normalization folds it onto plain digits.
+_MARKED_CITATION = re.compile(r"(?<=[.,;:])\s*[⁰¹²³⁴⁵⁶⁷⁸⁹]+(?:\s*[,–-]\s*[⁰¹²³⁴⁵⁶⁷⁸⁹]+)*")
+
+
+def strip_marked_citations(text: str) -> str:
+    """Remove the reference markers that arrived as superscript digits (rule CIT-01)."""
+    return _MARKED_CITATION.sub("", text)
+
+
 #: Below this many markers, the pattern is more likely to be data than a citation style.
 MIN_SUPERSCRIPT_EVIDENCE = 10
 
@@ -250,10 +262,15 @@ _WORD_BEFORE = re.compile(r"([A-Za-zΩµμÅ]+)$")
 
 def count_superscript_citations(text: str) -> int:
     """How many superscript reference markers this text appears to contain."""
-    return len(_SUPERSCRIPT_AFTER_STOP.findall(text)) + sum(
-        1
-        for m in _SUPERSCRIPT_AFTER_WORD.finditer(text)
-        if not _is_unit_exponent(text, m) and not _is_formula_subscript(text, m)
+    marked = len(_MARKED_CITATION.findall(text))
+    return (
+        marked
+        + len(_SUPERSCRIPT_AFTER_STOP.findall(text))
+        + sum(
+            1
+            for m in _SUPERSCRIPT_AFTER_WORD.finditer(text)
+            if not _is_unit_exponent(text, m) and not _is_formula_subscript(text, m)
+        )
     )
 
 

@@ -77,8 +77,27 @@ def _pysbd_segmenter() -> Any | None:
         return None
 
 
+#: A superscript reference marker at the start of a sentence, and the space after it.
+_LEADING_MARKER = re.compile(r"[⁰¹²³⁴⁵⁶⁷⁸⁹]+(?:\s*[,–-]\s*[⁰¹²³⁴⁵⁶⁷⁸⁹]+)*\s*")
+
+
 def sentence_spans(text: str) -> list[tuple[int, int]]:
     """Character offsets of each sentence in ``text``."""
+    spans = _raw_spans(text)
+    out: list[tuple[int, int]] = []
+    for start, end in spans:
+        # The splitter cuts right after the stop, which gives "dried overnight.⁴⁴" its marker
+        # as the first word of the next sentence, and that sentence was read out from "forty four".
+        marker = _LEADING_MARKER.match(text, start, end) if out else None
+        if marker is not None:
+            out[-1] = (out[-1][0], start + len(marker.group(0).rstrip()))
+            start = marker.end()
+        if start < end:
+            out.append((start, end))
+    return out
+
+
+def _raw_spans(text: str) -> list[tuple[int, int]]:
     if not text.strip():
         return []
     seg = _pysbd_segmenter()

@@ -169,6 +169,9 @@ With a Chromium already installed elsewhere, point at it with
   `mimem build --speak piper` read when no `--voice` is given.
 - **Proxy CA.** `docker/with-build-ca.sh` wraps each download step and trusts an optional `ca`
   build secret for that step only.
+- **Updating an installed app.** `tools/update_app.py` lists the papers that need a rebuild by
+  comparing the `edition` on their question cards with `CARD_EDITION` in `mimem/ir/script.py`. Raise
+  that number when a change is only worth having in a rebuilt paper.
 - **Bumping a pin.** Change the `ARG` at the top of the Dockerfile. For Node, take the hash from
   `https://nodejs.org/dist/v<version>/SHASUMS256.txt`; for a new voice, compute the archive's
   SHA-256 yourself and synthesise a sentence with it before committing.

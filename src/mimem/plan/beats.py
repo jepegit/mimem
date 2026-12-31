@@ -636,7 +636,7 @@ def callback_beat(factory: BeatFactory, concept: Concept, support: Support | Non
         return None
     return factory.make(
         BeatType.CALLBACK,
-        f"Back to {concept.canonical} for a moment. {support.spoken}",
+        f"Back to {factory.speak(concept.canonical)} for a moment. {support.spoken}",
         verbalize=False,
         spans=[support.span],
         concept_ids=[concept.id],

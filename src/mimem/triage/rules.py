@@ -251,6 +251,12 @@ def _function_words(words: list[str]) -> int:
     return sum(w.lower().strip(".,;:()[]\u2019'\"") in FUNCTION_WORDS for w in words)
 
 
+def function_share(text: str) -> float:
+    """How much of a text is words that only do grammatical work."""
+    words = text.split()
+    return _function_words(words) / max(len(words), 1)
+
+
 def reads_as_prose(text: str) -> bool:
     """Would a person reading this aloud be reading sentences?
 

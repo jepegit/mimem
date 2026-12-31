@@ -58,15 +58,20 @@ PROTECTED: frozenset[BeatType] = frozenset(
 
 
 def budget_seconds(
-    straight_read_seconds: float, multiplier: float, floor_seconds: float = 0.0
+    straight_read_seconds: float,
+    multiplier: float,
+    floor_seconds: float = 0.0,
+    cap_seconds: float | None = None,
 ) -> float:
     """The duration budget for a document (rule DUR-02).
 
     ``floor_seconds`` is what stops a short document being stripped of the structure that makes
     it a programme: the opening block and the review block cost the same whether the paper is a
-    paragraph or a chapter. See :class:`~mimem.config.Profile`.
+    paragraph or a chapter. See :class:`~mimem.config.Profile`. ``cap_seconds`` is the other end:
+    a length that a long paper does not stretch.
     """
-    return max(straight_read_seconds * multiplier, floor_seconds)
+    budget = max(straight_read_seconds * multiplier, floor_seconds)
+    return budget if cap_seconds is None else min(budget, cap_seconds)
 
 
 def enforce(

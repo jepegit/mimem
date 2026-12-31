@@ -94,7 +94,7 @@ The retrieval pool, and the seed for reviewing later.
       "difficulty": 0.62,
       "section_id": "b_85427b952b31",
       "spans": [{ "block_id": "b_1f77b4d0aa93", "char_start": 0, "char_end": 118, "page": 4 }],
-      "edition": 2
+      "edition": 3
     }
   ]
 }
@@ -143,7 +143,7 @@ The audit trail. This is the file to open when you disagree with something.
 | `concepts` | Every concept with its scores, **the signals that produced them**, and its exposure log |
 | `schedule` | Per concept: how many times you met it, when the last one was, and the interval the schedule was heading towards when the document ran out — the hand-off to part two |
 | `figures` | Every figure crop: its page, the rectangle it claims, the caption's subject, and where the prose refers to it |
-| `left_out` | Every passage of the paper that `skim` left out to keep its length, with its section and page |
+| `left_out` | Every passage of the paper that `skim` left out, with its section, page and reason: to keep its length, or because it is supplementary |
 | `dropped` | Every beat the duration budget removed, with the rule that authorised it |
 | `notes` | What the planner could not do, in plain language |
 | `chunks` | One per beat: id, start time, duration, pause after, content hash |

@@ -41,17 +41,31 @@ def drop_report(doc: Document, script: Script | None = None, *, max_examples: in
         assert block.triage is not None
         by_reason[(block.triage.rule, block.triage.reason)].append(block.text)
 
-    if script is not None and script.left_out:
-        words = sum(len(p.text.split()) for p in script.left_out)
+    left_out = script.left_out if script is not None else []
+    for title, rule, why, passages in (
+        (
+            "Left out to fit the time",
+            "DUR-02",
+            "The paper's own text, ranked least important for this profile.",
+            [p for p in left_out if not p.supplementary],
+        ),
+        (
+            "Supplementary information and appendices",
+            "COH-01",
+            "Not part of the paper itself.",
+            [p for p in left_out if p.supplementary],
+        ),
+    ):
+        if not passages:
+            continue
+        words = sum(len(p.text.split()) for p in passages)
         lines += [
-            f"## Left out to fit the time — {len(script.left_out)} passage(s), {words} words"
-            "  <sub>DUR-02</sub>",
+            f"## {title} — {len(passages)} passage(s), {words} words  <sub>{rule}</sub>",
             "",
-            "The paper's own text, ranked least important for this profile. Build with `study` to",
-            "hear all of it.",
+            f"{why} Build with `study` to hear all of it.",
             "",
         ]
-        for passage in script.left_out:
+        for passage in passages:
             where = " · ".join(
                 x for x in (passage.section, f"p{passage.page}" if passage.page else "") if x
             )

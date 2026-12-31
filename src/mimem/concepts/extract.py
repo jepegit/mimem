@@ -323,12 +323,30 @@ PHRASE_BOUNDARY_VERBS = frozenset(
         "against",
         "above",
         "below",
+        # -- and the rest of them, from "voltage after" and "temperature during" -----------------
+        "after",
+        "among",
+        "before",
+        "between",
+        "during",
+        "delivered",
+        "entered",
+        "near",
+        "per",
+        "retained",
+        "through",
+        "too",
+        "them",
+        "until",
+        "upon",
+        "via",
+        "within",
     ]
 )
 
 #: A coordinator inside a phrase means it is two ideas, not one: "charging and discharging".
 #: "of" and "in" are fine -- "state of charge" and "loss of active material" are single terms.
-_INTERNAL_COORDINATOR = re.compile(r"\b(and|or|but|versus|vs)\b", re.I)
+_INTERNAL_COORDINATOR = re.compile(r"\b(and|or|but|no|versus|vs)\b", re.I)
 
 _TOKEN = re.compile(r"[A-Za-z][\w'-]*")
 _MIN_PHRASE_WORDS = 2

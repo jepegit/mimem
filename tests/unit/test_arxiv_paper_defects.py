@@ -21,6 +21,7 @@ from mimem.clean.sentences import sentence_spans
 from mimem.config import load_profile
 from mimem.ingest import load
 from mimem.ir import Block, BlockKind, BlockRole, Document, SourceMeta
+from mimem.ir.script import CARD_EDITION
 from mimem.pipeline import build_all
 from mimem.plan.support import is_fragment
 from mimem.triage.rules import reads_as_prose
@@ -237,7 +238,7 @@ def test_every_card_says_which_round_of_improvements_it_had(
 ) -> None:
     result = build_all(paper_pdf, tmp_path / "out", load_profile("skim"))
     assert result.script.cards
-    assert {card.edition for card in result.script.cards} == {2}
+    assert {card.edition for card in result.script.cards} == {CARD_EDITION}
 
 
 def test_naming_folded_sections_keeps_a_segment_within_bounds(

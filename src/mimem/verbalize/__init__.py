@@ -123,6 +123,8 @@ def verbalize_block(
     strip_superscripts: bool = False,
 ) -> str:
     """Speakable text for one block, or ``""`` if it has nothing to say."""
+    if block.attrs.get("listing") == "symbols":
+        return "There is a table of symbols here. It is in the written notes."
     pending = _PENDING.get(block.kind)
     if pending is not None:
         return pending

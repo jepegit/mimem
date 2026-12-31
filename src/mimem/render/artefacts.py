@@ -180,14 +180,26 @@ def render_study(script: Script, doc: Document | None = None) -> str:
 
     if script.left_out:
         out.append("\n## Left out of this programme\n")
-        out.append(
-            "The paper says these too. They were ranked least important and left out to keep the "
-            "programme to its length (rules DUR-02, COH-05).\n"
-        )
-        for passage in script.left_out:
-            page = f" (p{passage.page})" if passage.page else ""
-            where = f"*{passage.section}*{page}: " if passage.section else ""
-            out.append(f"- {where}{' '.join(passage.text.split())}")
+        for beyond, why in (
+            (
+                False,
+                "The paper says these too. They were ranked least important and left out to keep "
+                "the programme to its length (rules DUR-02, COH-05).\n",
+            ),
+            (
+                True,
+                "\nThese are from the supplementary information or an appendix. A `study` "
+                "programme reads them (rules COH-01, COH-05).\n",
+            ),
+        ):
+            passages = [p for p in script.left_out if p.supplementary is beyond]
+            if not passages:
+                continue
+            out.append(why)
+            for passage in passages:
+                page = f" (p{passage.page})" if passage.page else ""
+                where = f"*{passage.section}*{page}: " if passage.section else ""
+                out.append(f"- {where}{' '.join(passage.text.split())}")
 
     if script.dropped:
         out.append("\n## Cut to fit the duration budget\n")

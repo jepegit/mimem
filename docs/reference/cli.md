@@ -405,6 +405,36 @@ computer](../listening/app.md#share-answers-with-mimem-quiz).
 | `--db` | Use another recall log file. |
 | `--summary` | Show the share graded right by paper, profile and time since listening, and ask nothing. |
 
+## `anki`
+
+```bash
+uv run mimem anki out/paper
+```
+
+Writes a programme's cards to `anki.txt` in the build directory, for reviewing them in
+[Anki](https://apps.ankiweb.net) instead of with `mimem quiz` or the Study page. In Anki on your
+computer (2.1.54 or later), choose **File > Import**, pick the file, and press **Import**.
+
+Each card has the question and the paper's title on the front, and the answer as the paper wrote it
+on the back. The cards go in a deck named after the paper, under `mimem`, with the tag `mimem`.
+
+You can build a paper again, export it and import the file again. A question that is unchanged and
+comes from the same sentence updates the card you have and keeps its review history. A changed one
+arrives as a new card, and the old one stays until you delete it. The import replaces text and tags
+you edited on these cards in Anki, but leaves them in whatever deck you moved them to.
+
+The file asks for Anki's **Basic** note type, which has another name when Anki is not in English.
+Anki then suggests a note type itself. Check in the import window that it is the plain one with a
+front and a back (**Grunnleggende** in Norwegian).
+
+Reviews in Anki stay in Anki: `mimem quiz` and the Study page do not see them. Cards that have no
+answer, or the same id as an earlier card, are left out, and the command says how many.
+
+| | |
+|---|---|
+| `--out` / `-o` | Write to another file. |
+| `--deck` | Use another deck, with `::` before a subdeck: `--deck "Reading::Batteries"`. |
+
 ## `profiles`
 
 ```bash

@@ -199,7 +199,7 @@ first version: the app, the assistant and `mimem quiz --due` decide what is due 
 | ✅ **Assistant** | Claude Desktop or ChatGPT builds the programme, writes the explanations and quizzes you. No API key. |
 | ✅ **App** | `mimem serve` or Docker: upload, build, listen, study, with Claude through your own subscription if you want it. Includes **Find papers**, a two-to-three-minute **recap**, and the five-minute `brief` profile. |
 | ✅ **Figures** | Cut from the PDF and shown as the programme reaches them. Having Claude describe them aloud is experimental. |
-| 🌱 **Review** | Due cards in the app and the assistant, and `mimem quiz` with a log of what you recalled. First version. |
+| 🌱 **Review** | Due cards in the app and the assistant, and `mimem quiz` with a log of what you recalled. First version. `mimem anki` exports the cards to Anki instead. |
 
 Two things you should know before trusting it. The **Anthropic API adapter has never been run
 against a real key** (there was none in the environment it was written in); the Claude Code route,

@@ -36,8 +36,12 @@ _WS = re.compile(r"\s+")
 #:
 #: Matched both as its own line and at either end of one, because :func:`dehyphenate` runs first
 #: and may already have joined the label onto the line below it.
-_PAGE_LABEL_LINE = re.compile(r"^\s*[A-Za-z0-9]\s*$")
-_EDGE_LABEL = re.compile(r"^[A-Za-z0-9](?=\s)\s*|\s+[A-Za-z0-9]$")
+#:
+#: A page number is a label too, however many digits it has. "A Paper About Tides 9" lost its
+#: number and "A Paper About Tides 11" kept it, so a head on every other page was two heads, neither
+#: of them common enough, and both were narrated as sections.
+_PAGE_LABEL_LINE = re.compile(r"^\s*(?:[A-Za-z]|\d{1,4})\s*$")
+_EDGE_LABEL = re.compile(r"^(?:[A-Za-z]|\d{1,4})(?=\s)\s*|\s+(?:[A-Za-z]|\d{1,4})$")
 
 #: A repeated signature has to be at least this long before another block is called furniture
 #: for containing it. Short enough to be a coincidence is short enough to be prose.
@@ -110,9 +114,15 @@ def strip_page_artifacts(doc: Document) -> Document:
     marked = 0
     repeated = {sig for sig, seen in candidates.items() if len(seen) >= threshold}
 
+    first_page = min(pages)
+
     def mark(block_id: str, reason: str) -> bool:
         block = doc.block(block_id)
         if block.kind is BlockKind.PAGE_ARTIFACT:
+            return False
+        if block.page == first_page and float(block.attrs.get("bold_ratio") or 0.0) > 0.6:
+            # A running head is often the title, or the start of it. The title itself is bold on
+            # page one, and marking it left the paper without a name.
             return False
         block.kind = BlockKind.PAGE_ARTIFACT
         block.attrs["artifact_reason"] = reason

@@ -104,7 +104,7 @@ BRACKETED_OK = re.compile(
 #: high energy density and long cycle life." -- both true sentences, neither a definition.
 ADVERBIAL = re.compile(
     r"^\s*(?:\w+ing\b|owing\s+to|due\s+to|thanks\s+to|because\s+of|based\s+on|given\b|"
-    r"despite\b|unlike\b|after\b|before\b|during\b|while\b|whereas\b|since\b)",
+    r"through\b|via\b|using\b|by\b|despite\b|unlike\b|after\b|before\b|during\b|while\b|whereas\b|since\b)",
     re.I,
 )
 

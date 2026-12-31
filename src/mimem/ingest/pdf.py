@@ -18,11 +18,11 @@ from __future__ import annotations
 import re
 from collections.abc import Iterator
 from pathlib import Path
-from statistics import median
 from typing import Any, ClassVar
 
 import pymupdf
 
+from mimem.clean.extraction import INVISIBLE
 from mimem.ingest.base import Adapter, IngestError, register
 from mimem.ir import (
     Asset,
@@ -69,8 +69,18 @@ CAPTION_RE = re.compile(
 )
 NUMBERED_HEADING_RE = re.compile(r"^\s*(\d+(?:\.\d+)*)\.?\s+(\S.*)$")
 
+#: A heading's number, when the gap after it is wide enough to come out as a line of its own.
+_NUMBER_LINE = re.compile(r"^(\d+(?:\.\d+)*\.?)[ \t]*\n(?=[A-Z])")
+
 #: A plain-type numbered heading longer than this is an item of a numbered list.
 MAX_PLAIN_HEADING_WORDS = 12
+
+#: A plain-type number above this is a row or a reference, not a section.
+MAX_PLAIN_HEADING_NUMBER = 20
+
+#: "24. G. D. Berg, H. Dahl, ..." and the table row "4 Berg et al., ionic-". Taken for headings,
+#: the entries ended the reference list they were in, and the rest of it was read out.
+_NAMES_AUTHORS = re.compile(r"^(?:[A-Z]\.[\s-]?)+[A-Z]|^[A-Z][\w'-]+,\s+[A-Z]\.|\bet(?:\s+al\b|$)")
 
 #: How many points smaller than the body type a bold line may be and still be a heading. A
 #: journal's "Abstract" is often one point smaller; the labels in a plot are two or more.
@@ -88,6 +98,7 @@ MATH_CHARS = set("=+−-×·/^∑∫∂∇√≈≤≥≠∞±⋅⟨⟩αβγδ�
 
 BOLD_FLAG = 1 << 4  # PyMuPDF span flag bit for bold
 SUPERSCRIPT_FLAG = 1 << 0
+ITALIC_FLAG = 1 << 1
 
 #: Reference numbers set as a superscript: "12", "4,5", "9-12".
 _CITATION_RUN = re.compile(r"\s*\d{1,3}(?:\s*[,–-]\s*\d{1,3})*[,\s]*")
@@ -244,11 +255,13 @@ class PdfAdapter(Adapter):
             last_line_right: float | None = None
             for line in blk.get("lines", []):
                 parts: list[str] = []
-                for span in line.get("spans", []):
-                    text = span.get("text", "")
+                previous: dict[str, Any] = {}
+                for span in _join_superscripts(line.get("spans", [])):
+                    text = span["text"]
                     if not text:
                         continue
-                    parts.append(_mark_superscript(text, span, "".join(parts)))
+                    parts.append(_mark_superscript(text, span, "".join(parts), previous))
+                    previous = span
                     sizes.append((round(float(span.get("size", 0.0)), 1), len(text)))
                     total_chars += len(text)
                     if int(span.get("flags", 0)) & BOLD_FLAG:
@@ -343,8 +356,23 @@ class PdfAdapter(Adapter):
 
     @staticmethod
     def _body_font_size(blocks: list[_RawBlock]) -> float:
-        sizes = [b.font_mode for b in blocks if not b.is_image and b.font_mode > 0]
-        return median(sizes) if sizes else 10.0
+        """The size most of the text is set in, counted in characters.
+
+        Counting blocks let the small ones win. A LaTeX paper with many figures has more tick
+        labels than paragraphs, so its body size came out as the size of a tick label, every short
+        paragraph was then "bigger than the body", and its first lines were read out as the
+        names of parts. The median is a floor, for a paper whose reference list outweighs its text.
+        """
+        sizes = [(b.font_mode, len(b.text)) for b in blocks if not b.is_image and b.font_mode > 0]
+        if not sizes:
+            return 10.0
+        middle = sum(count for _, count in sizes) / 2
+        seen = 0
+        for size, count in sorted(sizes):
+            seen += count
+            if seen >= middle:
+                return max(size, _weighted_mode(sizes))
+        return _weighted_mode(sizes)
 
     def _classify(
         self, ordered: list[_RawBlock], body_size: float
@@ -401,7 +429,7 @@ class PdfAdapter(Adapter):
         return blocks, assets
 
     def _kind_of(self, rb: _RawBlock, body_size: float) -> tuple[BlockKind, int | None]:
-        text = rb.text.strip()
+        text = _NUMBER_LINE.sub(r"\1 ", rb.text.strip())
         first_line = text.split("\n", 1)[0].strip()
 
         if PAGE_NUMBER_RE.match(text) and len(text) <= 12:
@@ -450,7 +478,7 @@ class PdfAdapter(Adapter):
         )
         if looks_like_prose and not NUMBERED_HEADING_RE.match(first_line):
             return None
-        n_lines = rb.text.count("\n") + 1
+        n_lines = _NUMBER_LINE.sub(r"\1 ", rb.text.strip()).count("\n") + 1
         if n_lines > 3 or not re.search(r"[^\W\d_]{2}", rb.text):
             return None  # "a)" and "0.015" are a panel letter and a tick label, whatever the type
 
@@ -465,6 +493,8 @@ class PdfAdapter(Adapter):
         if numbered and (bigger or bold or rb.font_mode >= body_size):
             return min(numbered.group(1).count(".") + 1, 6)
         if appendixish and (bigger or bold):
+            return 1
+        if n_lines == 1 and _names_a_section(first_line):
             return 1
         if bigger and n_lines <= 2:
             # Font-size ranking gives the level: bigger jump, shallower heading.
@@ -485,7 +515,34 @@ class PdfAdapter(Adapter):
         return None
 
 
-def _mark_superscript(text: str, span: dict[str, Any], before: str) -> str:
+def _join_superscripts(spans: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The spans of a line, cleaned, with each superscript in one piece.
+
+    TeX takes the minus of "10⁻⁵" from another font than the five, so it arrives as two spans.
+    Neither was an exponent on its own, and every such number in a LaTeX paper was read as
+    a range: "ten to five".
+    """
+    out: list[dict[str, Any]] = []
+    for span in spans:
+        span = {**span, "text": INVISIBLE.sub("", span.get("text", ""))}
+        raised = int(span.get("flags", 0)) & SUPERSCRIPT_FLAG and span["text"].strip()
+        # An exponent ends at a space; what follows it is a superscript of its own.
+        open_before = (
+            out
+            and int(out[-1].get("flags", 0)) & SUPERSCRIPT_FLAG
+            and out[-1]["text"].strip()
+            and not out[-1]["text"][-1].isspace()
+        )
+        if raised and open_before:
+            out[-1]["text"] += span["text"]
+            continue
+        out.append(span)
+    return out
+
+
+def _mark_superscript(
+    text: str, span: dict[str, Any], before: str, previous: dict[str, Any] | None = None
+) -> str:
     """Keep what the font says about a superscript, where losing it changes the meaning.
 
     Extraction flattens "60%.¹⁹" to "60%.19", "CO₂.³⁸" to "CO2.38" and "(90 µm),⁴¹ as" to
@@ -497,12 +554,32 @@ def _mark_superscript(text: str, span: dict[str, Any], before: str) -> str:
         return text
     if re.search(r"(?<![\w.])10$", before) and re.fullmatch(r"[-−–]?\d{1,2}\s*", text):
         return f"^{text}"  # "10⁻³ to 10⁰ m" was "ten to three, one hundred metres"
+    if (
+        re.fullmatch(r"[23]\s*", text)
+        and re.search(r"(?<![A-Za-z0-9])[A-Za-z]$", before)
+        and previous is not None
+        and int(previous.get("flags", 0)) & ITALIC_FLAG
+    ):
+        # A lone italic letter is a variable: "u²" and "u₂" were both "u two". A Greek letter
+        # before it, as in "πr²", is another one.
+        return f"^{text.strip()} "
     # "Berg et al.¹⁷ find" is left for the citation pass, which knows its stop ends nothing.
     if not _CITATION_RUN.fullmatch(text) or before.rstrip().endswith("al."):
         return text
     if not before.rstrip().endswith((".", ",", ";", ":")):
         return text
     return text.translate(_TO_SUPERSCRIPT)
+
+
+def _names_a_section(line: str) -> bool:
+    """ "REFERENCES" or "ACKNOWLEDGMENTS", alone on its line in the type of the text around it.
+
+    The journals of astronomy set them that way, and without the heading the acknowledgements and
+    the whole reference list were read out as part of the discussion.
+    """
+    from mimem.clean.sections import role_for_heading
+
+    return line.isupper() and len(line.split()) <= 4 and role_for_heading(line) is not None
 
 
 def _is_heading_number(match: re.Match[str], *, emphasised: bool) -> bool:
@@ -522,6 +599,8 @@ def _is_heading_number(match: re.Match[str], *, emphasised: bool) -> bool:
         return False
     if emphasised:
         return rest[0].isalpha()
+    if _NAMES_AUTHORS.search(rest) or int(levels[0]) > MAX_PLAIN_HEADING_NUMBER:
+        return False
     return rest[0].isupper() and (len(levels) > 1 or len(rest.split()) <= MAX_PLAIN_HEADING_WORDS)
 
 

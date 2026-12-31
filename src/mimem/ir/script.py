@@ -230,8 +230,9 @@ class Section(Base):
 
 #: Raise this when a change means a paper has to be built again to benefit from it. 2 is the round
 #: that came out of five real arXiv papers: whole paragraphs, whole answers, no reference lists. 3
-#: has questions whose answers are about their subject, and skims of at most forty minutes.
-CARD_EDITION = 3
+#: has questions whose answers are about their subject, and skims of at most forty minutes. 4 came
+#: from six papers of other fields: the right headings, and fractions, powers and symbols said.
+CARD_EDITION = 4
 
 
 class Card(Base):

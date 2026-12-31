@@ -18,16 +18,45 @@ from mimem.config import CitationVerbosity
 #: Bracketed numeric citations: [1], [1,2], [1-3], [1, 2-4].
 NUMERIC_CITATION = re.compile(r"\[\s*\d+(?:\s*[-–,;]\s*\d+)*\s*\]")
 
-#: Author-year citations, with or without a leading signal phrase.
-AUTHOR_YEAR_CITATION = re.compile(
-    r"\(\s*(?:(?:e\.g\.|see|cf\.|i\.e\.)[,.]?\s*)?"
-    r"[A-ZÅÄÖØÆ][\w'’-]+(?:\s+(?:et\s+al\.?|and|&|,)\s*[A-ZÅÄÖØÆ]?[\w'’-]*)*"
-    r"[,.]?\s*(?:19|20)\d{2}[a-z]?"
-    r"(?:\s*[;,]\s*[^()]{0,80}?(?:19|20)\d{2}[a-z]?)*\s*\)"
+#: "(Main theorem, cf. [12])": without the number the "cf." points at nothing.
+_POINTING_AT_CITATION = re.compile(rf",?\s*\bcf\.\s*{NUMERIC_CITATION.pattern}(?=\s*[).,;])")
+
+#: "D. J." in front of a surname, as astronomy journals cite.
+_INITIALS = r"(?:[A-ZÅÄÖØÆ]\.[\s-]?)*"
+#: "2015", "2015b", "2015b,c".
+_YEAR = r"(?:19|20)\d{2}(?:[a-z]\b(?:\s*,\s*[a-z]\b)*)?"
+_CITATION_BODY = (
+    r"\s*(?:(?:e\.g\.|see|cf\.|i\.e\.)[,.]?\s*)?"
+    + _INITIALS
+    + r"[A-ZÅÄÖØÆ][\w'’-]+(?:\s*(?:\bet\s+al\.?|\band\b|&|,)\s*"
+    + _INITIALS
+    + r"[A-ZÅÄÖØÆ]?[\w'’-]*)*"
+    r"[,.]?\s*" + _YEAR + r"(?:\s*[;,]\s*[^()\[\]]{0,80}?" + _YEAR + r")*\s*"
 )
+
+#: Author-year citations, with or without a leading signal phrase. In square brackets too, which
+#: is how most machine-learning papers set them: "[Berg et al., 2024]" was read out with its year.
+AUTHOR_YEAR_CITATION = re.compile(rf"\({_CITATION_BODY}\)|\[{_CITATION_BODY}\]")
 
 #: A year in parentheses left over after an author name was spoken: "Peled (1979)".
 TRAILING_YEAR = re.compile(r"\s*\(\s*(?:19|20)\d{2}[a-z]?\s*\)")
+
+#: Several years, or a year and a place in the source: "Berg (1990, 1991)", "Berg et al. (2015b,
+#: c)", "Berg et al. (2025, Table 3)". Only after a name, because "two seasons (2013, 2014)" is
+#: something the paper says.
+TRAILING_YEARS = re.compile(
+    r"(?P<name>(?:\b[A-ZÅÄÖØÆ][\w'’-]+|\bal\.))\s*[(\[]\s*(?:19|20)\d{2}[a-z]?"
+    r"(?:\s*[,;]\s*(?:(?:19|20)\d{2}[a-z]?|[a-z]))*"
+    r"(?:\s*[,;]\s*(?:Tables?|Fig(?:ure|s)?|Sect?(?:ion)?s?|Appendix|Chapter|Ch|pp?|Eqs?)\b\.?"
+    r"[^()\[\]]{0,30})?\s*[)\]]"
+)
+
+#: "(Appendix C.3)": a place the listener cannot turn to, like a section, and as an aside it says
+#: nothing else.
+APPENDIX_ASIDE = re.compile(
+    r"\s*[(\[]\s*(?:see\s+)?(?:also\s+)?(?:Appendix|Appendices|App\.)\s+[A-Z]\d?(?:\.\d+)*"
+    r"(?:\s*(?:[-–,]|and|&)\s*(?:Appendix\s+)?[A-Z]\d?(?:\.\d+)*)*\s*[)\]]"
+)
 
 DOI = re.compile(r"\b(?:doi:\s*|https?://(?:dx\.)?doi\.org/)?10\.\d{4,9}/[-._;()/:\w]+", re.I)
 ARXIV = re.compile(r"\barxiv\s*:?\s*\d{4}\.\d{4,5}(?:v\d+)?\b", re.I)
@@ -58,13 +87,24 @@ ISBN = re.compile(r"\bISBN[- ]?(?:13|10)?:?\s*[\d-]{10,17}\b", re.I)
 _REFERENCE_NUMBER = r"S?\d+(?:\.\d+)*[a-z]?|[IVXLC]{1,6}\b"
 
 
+#: "Fig. 2(a)", "Figure 4(c, d)": the panel, in brackets of its own. Left behind, it was read
+#: out as ", a," with nothing for it to belong to.
+_PANEL = r"(?:\s?\([a-z](?:\s*[-–,]\s*[a-z])*\))?"
+
 CROSS_REFERENCE = re.compile(
     r"\(?\s*\b(?:as\s+)?"
     r"(?:see|shown|seen|illustrated|summari[sz]ed|listed|given|presented|reported)?\s*"
     r"\b(?:in|by)?\s*"
     r"\(?\b(?:Fig(?:ure|s?)?|Tables?|Schemes?|Eq(?:uation|s?)?|Sect(?:ion)?s?|Ref(?:s?|erence)?)\.?\s*"
-    r"(?:" + _REFERENCE_NUMBER + r")"
-    r"(?:\s*(?:[-–,]|and)\s*(?:" + _REFERENCE_NUMBER + r"))*\)?",
+    r"(?:"
+    + _REFERENCE_NUMBER
+    + r")"
+    + _PANEL
+    + r"(?:\s*(?:[-–,]|and)\s*(?:"
+    + _REFERENCE_NUMBER
+    + r")"
+    + _PANEL
+    + r")*\)?",
     re.IGNORECASE,
 )
 
@@ -98,7 +138,11 @@ BARE_CROSS_REFERENCE = re.compile(
 SUBJECT_REFERENCE = re.compile(
     r"(?:(?<=^)|(?<=[.!?]\s)|(?<=[.!?]\s\s))"
     r"(?P<label>Fig(?:ure|s)?|Figures|Tables?|Schemes?|Sect(?:ion)?s?)\.?\s*"
-    r"(?P<number>\d+(?:\.\d+)*[a-z]?(?:\s*[-–]\s*\d+(?:\.\d+)*[a-z]?)?)\s+"
+    r"(?P<number>\d+(?:\.\d+)*[a-z]?"
+    + _PANEL
+    + r"(?:\s*(?:[-–,&]|,?\s*\band\b)\s*\d+(?:\.\d+)*[a-z]?"
+    + _PANEL
+    + r")*)\s+"
     r"(?=[a-z])",
     re.IGNORECASE,
 )
@@ -162,9 +206,11 @@ def _as_subject(match: re.Match[str]) -> str:
     which matters because the reference may point forwards or back and this cannot tell which.
     """
     label = match.group("label").lower().rstrip(".")
+    several = re.search(r"\d\D*(?:[-–,&]|\band\b)\s*\d", match.group("number")) is not None
     if label.startswith("sect"):
-        return "Another part of the paper "
-    plural = match.group("number").count("-") or (label.endswith("s") and label != "figures")
+        # "Sections 3 and 4 prove" was "Another part of the paper and four prove".
+        return "Other parts of the paper " if several else "Another part of the paper "
+    plural = several or (label.endswith("s") and label != "figures")
     noun = (
         "table"
         if label.startswith("table")
@@ -177,7 +223,7 @@ def _as_subject(match: re.Match[str]) -> str:
 
 def _attribute(match: re.Match[str]) -> str:
     """Rewrite an author-year citation as something a person would say."""
-    inner = match.group(0).strip("()").strip()
+    inner = match.group(0).strip("()[]").strip()
     year = re.search(r"(19|20)\d{2}", inner)
     names = inner[: year.start()] if year else inner
     names = re.sub(r"[,;]\s*$", "", names).strip(" ,.;")
@@ -207,7 +253,8 @@ _RUN = r"\d{1,3}(?:\s*[,–-]\s*\d{1,3}|\s+\d{1,3})*"
 #: they are the only capitals that are, and a marker welded to one -- "an expansion to ca. 4.15
 #: Å44 while the second causes" -- was reaching the audio as a quantity. Every other capital
 #: stays out, because a capital before a digit is a designation: ``NMC811``, ``LiFePO4``, ``H2O``.
-_SUPERSCRIPT_AFTER_WORD = re.compile(rf"(?<=[a-zÅΩ])({_RUN})(?=[\s.,;:)]|$)")
+#: A stop after the run must not be a decimal point: "Model3.8-27B" lost its 3, and then its 8-2.
+_SUPERSCRIPT_AFTER_WORD = re.compile(rf"(?<=[a-zÅΩ])({_RUN})(?=[\s,;:)]|\.(?!\d)|$)")
 
 #: The letter in the lookbehind is what keeps a decimal safe. ``(?<=[.!?])`` alone matches the
 #: "5 3" in "0.5 3 times", because the point of a decimal is also a full stop to a regex; a
@@ -241,7 +288,7 @@ _SUPERSCRIPT_AFTER_WORD = re.compile(rf"(?<=[a-zÅΩ])({_RUN})(?=[\s.,;:)]|$)")
 #: They are consumed and put back rather than looked behind, because a lookbehind in Python has
 #: to be a fixed width and a run of them is not.
 _SUPERSCRIPT_AFTER_STOP = re.compile(
-    rf"(?P<before>[A-Za-z][)\],\"'”’]*[.!?])(?P<run>{_RUN})(?![A-Za-z])"
+    rf"(?P<before>[A-Za-z][)\],\"'”’]*[.!?])(?P<run>{_RUN})(?![A-Za-z\d])"
 )
 
 #: A marker the PDF adapter kept superscript because the font said so. It needs no evidence from
@@ -266,11 +313,7 @@ def count_superscript_citations(text: str) -> int:
     return (
         marked
         + len(_SUPERSCRIPT_AFTER_STOP.findall(text))
-        + sum(
-            1
-            for m in _SUPERSCRIPT_AFTER_WORD.finditer(text)
-            if not _is_unit_exponent(text, m) and not _is_formula_subscript(text, m)
-        )
+        + sum(1 for m in _SUPERSCRIPT_AFTER_WORD.finditer(text) if not _is_no_marker(text, m))
     )
 
 
@@ -289,6 +332,24 @@ def _is_formula_subscript(text: str, match: re.Match[str]) -> bool:
 
     word = _WORD_BEFORE.search(text[: match.start()])
     return bool(word and element_groups(word.group(1)) >= MIN_GROUPS)
+
+
+def _is_variable(text: str, match: re.Match[str]) -> bool:
+    """Is this the index of a one-letter variable: ``x2``, ``f1``?
+
+    In a paper of mathematics there are enough of these to pass for a citation style, and
+    every one was deleted: "d1 = 2 d2" was read as "d equals two d".
+    """
+    word = _WORD_BEFORE.search(text[: match.start()])
+    return bool(word and re.fullmatch(r"[a-z]", word.group(1)))
+
+
+def _is_no_marker(text: str, match: re.Match[str]) -> bool:
+    return (
+        _is_unit_exponent(text, match)
+        or _is_formula_subscript(text, match)
+        or _is_variable(text, match)
+    )
 
 
 def _is_unit_exponent(text: str, match: re.Match[str]) -> bool:
@@ -316,9 +377,7 @@ def strip_superscript_citations(text: str) -> str:
     """
     text = _SUPERSCRIPT_AFTER_STOP.sub(r"\g<before>", text)
     return _SUPERSCRIPT_AFTER_WORD.sub(
-        lambda m: (
-            m.group(0) if _is_unit_exponent(text, m) or _is_formula_subscript(text, m) else ""
-        ),
+        lambda m: m.group(0) if _is_no_marker(text, m) else "",
         text,
     )
 
@@ -349,12 +408,14 @@ def verbalize_citations(
     text = _AUTHORS_OWN.sub(_KEEP, text)
     text = strip_identifiers(text)
 
+    text = APPENDIX_ASIDE.sub("", text)
     if verbosity is CitationVerbosity.ATTRIBUTED:
         text = AUTHOR_YEAR_CITATION.sub(_attribute, text)
         text = TRAILING_YEAR.sub(lambda m: f" in {m.group(0).strip(' ()')}", text)
     else:
         text = AUTHOR_YEAR_CITATION.sub("", text)
         text = TRAILING_YEAR.sub("", text)
+        text = TRAILING_YEARS.sub(r"\g<name>", text)
 
     # "Gorsch et al. compare ..." is a citation fragment in running prose, and CIT-01 forbids
     # it in the audio track whatever the verbosity setting.
@@ -363,6 +424,7 @@ def verbalize_citations(
     if strip_superscripts:
         text = strip_superscript_citations(text)
 
+    text = _POINTING_AT_CITATION.sub("", text)
     text = NUMERIC_CITATION.sub("", text)
     if drop_cross_references:
         # Rewrite before deleting. A subject-position reference matches CROSS_REFERENCE too, and

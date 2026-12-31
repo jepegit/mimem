@@ -26,7 +26,14 @@ _ROLE_PATTERNS: tuple[tuple[BlockRole, re.Pattern[str]], ...] = (
     # matter, where it is unambiguous, `_assign_front_matter` accepts it.
     (BlockRole.ABSTRACT, re.compile(r"^\s*abstract\b", re.I)),
     (BlockRole.KEYWORDS, re.compile(r"^\s*key\s*words?\b", re.I)),
-    (BlockRole.REFERENCES, re.compile(r"^\s*(references|bibliography|literature cited)\b", re.I)),
+    (
+        BlockRole.REFERENCES,
+        re.compile(
+            r"^\s*(?:(?:supporting|supplement(?:ary|al))\s+(?:information\s+|materials?\s+)?)?"
+            r"(references|bibliography|literature cited)\b",
+            re.I,
+        ),
+    ),
     (BlockRole.ACKNOWLEDGEMENT, re.compile(r"^\s*acknowledge?ment", re.I)),
     (
         BlockRole.FUNDING,
@@ -115,6 +122,21 @@ def _is_reference_entry(text: str) -> bool:
     return bool(_REFERENCE_MARKER.match(text) and _REFERENCE_SIGNAL.search(text))
 
 
+_ENTRY_NUMBER = re.compile(r"^\s*[(\[]?(\d{1,3})[.)\]]?\s")
+
+
+def _is_next_entry(block: Block, previous: Block | None) -> bool:
+    """Is this the entry after ``previous`` in a reference list, rather than a heading?
+
+    "2. Stroke Risk Collaborators, Global, regional" is short and numbered like a section. Taken
+    for one, it ended the list, and the sixty references after it were read out.
+    """
+    if previous is None or previous.kind is not BlockKind.REFERENCE:
+        return False
+    here, before = _ENTRY_NUMBER.match(block.text), _ENTRY_NUMBER.match(previous.text)
+    return here is not None and before is not None and int(here[1]) == int(before[1]) + 1
+
+
 #: What opens the supporting information, when it is in the same file as the paper.
 SUPPLEMENTARY = re.compile(
     r"^\s*(?:electronic\s+)?(?:support(?:ing|ive)|supplement(?:ary|al))\s+"
@@ -163,7 +185,11 @@ def assign_sections(doc: Document) -> Document:
     seen_heading = False
     in_backmatter = past_references = False
 
+    previous: Block | None = None
     for block in doc.blocks[front_end:]:
+        if current_role is BlockRole.REFERENCES and _is_next_entry(block, previous):
+            block.kind = BlockKind.PARAGRAPH
+        previous = block
         if block.kind is BlockKind.HEADING:
             level = block.level or 1
             while stack and (stack[-1].level or 1) >= level:
@@ -172,7 +198,11 @@ def assign_sections(doc: Document) -> Document:
             block.section_id = block.id
 
             role = role_for_heading(block.text)
-            if past_references and SUPPLEMENTARY.match(block.text):
+            if (
+                past_references
+                and role is not BlockRole.REFERENCES
+                and SUPPLEMENTARY.match(block.text)
+            ):
                 # Before the references this heading is over one line saying that there is some.
                 # After them it is over the thing itself, and all of it was dropped as back matter.
                 role = BlockRole.APPENDIX

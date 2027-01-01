@@ -25,7 +25,7 @@ the risk allele. The hazard ratio scales as λ ∝ σ^2 when σ > 0.1, with ∑ 
 Libraries were sequenced to 30× depth on a NovaSeq 6000 with 2 × 150 bp reads, yielding
 1.2 Gb per sample. Variants with MAF ≥ 1% and INFO > 0.8 were kept; LD clumping used r² < 0.1
 within 250 kb. Binding assays used 50 nM protein and 10 µM DNA in 150 mM NaCl at pH 7.4.
-Halo masses were measured to 10^12 M_⊙ h⁻¹ and luminosities in erg s⁻¹.
+Halo masses were measured to 10^12 M_♃ h⁻¹ and luminosities in erg s⁻¹.
 
 ## Results
 

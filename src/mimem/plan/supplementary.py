@@ -60,21 +60,26 @@ def supplementary_blocks(doc: Document) -> list[Block]:
 
 def records(doc: Document, blocks: list[Block]) -> list[LeftOut]:
     """One record per passage that would otherwise have been narrated."""
-    wanted = {b.id for b in blocks}
     kept = {b.id for b in retained(doc)}
+    return left_out(doc, [b for b in blocks if b.id in kept], rule="COH-01", reason=REASON)
+
+
+def left_out(doc: Document, blocks: list[Block], *, rule: str, reason: str) -> list[LeftOut]:
+    """A record of each of these blocks, with the section it stands in."""
+    wanted = {b.id for b in blocks}
     out: list[LeftOut] = []
     section = ""
     for block in doc.blocks:
         if block.kind is BlockKind.HEADING:
             section = block.text.strip()
-        elif block.id in wanted and block.id in kept:
+        elif block.id in wanted:
             out.append(
                 LeftOut(
                     block_ids=[block.id],
                     section=section,
                     page=block.page,
-                    rule="COH-01",
-                    reason=REASON,
+                    rule=rule,
+                    reason=reason,
                     text=block.text,
                 )
             )

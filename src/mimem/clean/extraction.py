@@ -41,14 +41,21 @@ MATH_MARKER = re.compile(
 CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
 
 
+#: Characters with no width and no sound. Google Docs puts a zero-width space at both ends of
+#: every line it exports. A heading's number then did not start its line and a title was not
+#: found, so a paper opened with "This is two. Results", and each of its 5,000 marks was a lint error.
+INVISIBLE = re.compile("[\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]")
+
+
 def strip_extraction_artifacts(doc: Document) -> Document:
-    """Remove control characters and normalise math placeholders."""
+    """Remove control and invisible characters and normalise math placeholders."""
     controls = 0
     markers = 0
 
     for block in doc.blocks:
         if not block.text:
             continue
+        block.text = INVISIBLE.sub("", block.text)
         text, n_controls = CONTROL_CHARS.subn(" ", block.text)
         text, n_markers = MATH_MARKER.subn(MATH_PLACEHOLDER, text)
         controls += n_controls

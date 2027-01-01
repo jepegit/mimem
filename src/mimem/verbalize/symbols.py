@@ -49,6 +49,11 @@ OPERATORS = {
     # One machine-learning paper had fifteen of them, and with the dot operator (U+22C5, a
     # third look-alike of the two middle dots above) they were all 16 of its TTS-01 errors.
     "∈": " in ", "⋅": " times ",
+    # Theorems in ecology and orbits in astronomy need these; battery papers never did.
+    "∉": " not in ", "∋": " containing ", "⊂": " is a subset of ", "⊆": " is a subset of ",
+    "∪": " union ", "∩": " intersection ", "∀": " for all ", "∃": " there exists ",
+    "↦": " maps to ", "≡": " is equivalent to ", "≃": " approximately ", "≅": " approximately ",
+    "≲": " less than about ", "≳": " more than about ", "⊙": " sun ", "✓": " yes ", "✗": " no ",
 }  # fmt: skip
 
 #: Characters that carry no spoken content at all -- page furniture, footnote markers, marks
@@ -64,7 +69,23 @@ OPERATORS = {
 #: mark gas and precipitate in a chemical equation -- which the equation handler has already
 #: reduced to prose by the time they are seen. None of them is ever said, and together they
 #: were 64 of 140 ``TTS-01`` failures across the corpus.
-DROP_CHARS = '§¶†‡•▪◦※★☆©®™|¦^_`{}[]()<>\\/*#$€£¥"¨˜´■□▲▼◆●∗∥‖⊥↑↓⟨⟩'
+DROP_CHARS = '§¶†‡•▪◦※★☆©®™|¦^_`{}[]()<>\\/*#$€£¥"¨˜´■□▲▼◆●∗∥‖⊥↑↓⟨⟩▷▶►◁ˆˇ'
+
+#: The pieces a tall bracket is built from. The one around a system of equations is three of them,
+#: and they reached the audio when the equation did not come out as one.
+_BRACKET_PIECES = re.compile("[\u239b-\u23b3]")
+
+#: Seconds of arc. NFKC takes a double prime apart, and TeX never puts it together: seventy of
+#: them were "seventy prime prime". A single one stays a prime: the five prime end is no angle.
+_ARCSECONDS = re.compile(r"(?<=\d)\s?\.?(?:″|′\s?′)(?:\.?(?=\d))?")
+#: The raised ring that TeX uses for a degree. It was dropped, and "a tail at 236◦" lost its unit.
+_RING_DEGREE = re.compile(r"(?<=\d)\s?[◦∘](?:\s?(?P<scale>[CFK])\b)?")
+#: "5° to 10°" with a dash: one range with one unit.
+_UNIT_TWICE = re.compile(r"(?<=\d)\s?(°[CF]?|″)\s*[-–—]\s*(?=\d[\d.]*\s?\1)")
+
+#: A derivative with respect to time, "ẋ1". The digit after it was out of reach of the pass that
+#: reads names, and without one the dot was not said.
+_DOTTED = re.compile("(?<![^\\W\\d_])([A-Za-z])\u0307(?![^\\W\\d_])\\s?(\\d*)")
 
 #: Subscripted and superscripted symbols, written the way a source that kept its markup writes
 #: them: ``f_0``, ``C_rate``, ``x^2``. Dropping the marker leaves the index stranded as a bare
@@ -189,8 +210,20 @@ def normalize(text: str) -> str:
     text = _POWER.sub(lambda m: "10^" + unicodedata.normalize("NFKC", m.group(1)), text)
     # Folding an ellipsis gives three stops: "k = 1…10" was then "one.10".
     text = re.sub(r"(?<=\d)\s*…\s*(?=\d)", " to ", text)
-    text = unicodedata.normalize("NFKC", _VARIATION_SELECTOR.sub("", text)).replace("―", "—")
-    return drop_private_use(repair_diacritics(text))
+    text = _BRACKET_PIECES.sub(" ", _VARIATION_SELECTOR.sub("", text))
+    text = unicodedata.normalize("NFKC", text).replace("―", "—")
+    text = _ARCSECONDS.sub(_arcseconds, text)
+    text = _RING_DEGREE.sub(lambda m: f"°{m['scale']}" if m["scale"] else "° ", text)
+    text = _UNIT_TWICE.sub("–", text)
+    text = drop_private_use(repair_diacritics(text))
+    return unicodedata.normalize(
+        "NFC", _DOTTED.sub(r"\1 dot \2 ", unicodedata.normalize("NFD", text))
+    )
+
+
+def _arcseconds(match: re.Match[str]) -> str:
+    # "1.″3" is one point three seconds of arc, with its unit over the decimal point.
+    return "." if "." in match.group(0) else "″"
 
 
 def expand_mid_sentence_etc(text: str) -> str:
@@ -215,9 +248,17 @@ def verbalize_indices(text: str) -> str:
     """Rule SYM-01: say a subscript, do not drop its marker and strand the index."""
     text = _GREEK_INDEX.sub(_greek_index, text)
     return SUB_SUPER_RE.sub(
-        lambda m: f"{m.group(1)} {'sub' if m.group(2) == '_' else 'to the power'} {m.group(3)}",
+        _index_words,
         text,
     )
+
+
+def _index_words(match: re.Match[str]) -> str:
+    symbol, marker, index = match.groups()
+    if marker == "_":
+        return f"{symbol} sub {index}"
+    named = {"2": "squared", "3": "cubed"}.get(index)
+    return f"{symbol} {named}" if named else f"{symbol} to the power {index}"
 
 
 def verbalize_symbols(text: str, *, lexicon: dict[str, str] | None = None) -> str:

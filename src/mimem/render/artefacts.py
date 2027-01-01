@@ -180,19 +180,24 @@ def render_study(script: Script, doc: Document | None = None) -> str:
 
     if script.left_out:
         out.append("\n## Left out of this programme\n")
-        for beyond, why in (
+        for rule, why in (
             (
-                False,
+                "DUR-02",
                 "The paper says these too. They were ranked least important and left out to keep "
                 "the programme to its length (rules DUR-02, COH-05).\n",
             ),
             (
-                True,
+                "COH-01",
                 "\nThese are from the supplementary information or an appendix. A `study` "
                 "programme reads them (rules COH-01, COH-05).\n",
             ),
+            (
+                "COH-06",
+                "\nThe PDF has lost the spaces between the words here, so they cannot be followed by "
+                "ear. Look them up in the paper (rules COH-05, COH-06).\n",
+            ),
         ):
-            passages = [p for p in script.left_out if p.supplementary is beyond]
+            passages = [p for p in script.left_out if p.rule == rule]
             if not passages:
                 continue
             out.append(why)

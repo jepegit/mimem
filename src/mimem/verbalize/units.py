@@ -75,6 +75,7 @@ BASE_UNITS: dict[str, tuple[str, str]] = {
     "Wh": ("watt hour", "watt hours"),
     "B": ("byte", "bytes"),
     "Da": ("dalton", "daltons"),
+    "Jy": ("jansky", "janskys"),
     "b": ("bar", "bar"),
 }
 
@@ -109,6 +110,17 @@ COMPOUND_UNITS: dict[str, tuple[str, str]] = {
     "Å": ("angstrom", "angstroms"),
     "°": ("degree", "degrees"),
     "%": ("percent", "percent"),
+    # Astronomy and geology. Here and not among the base units, so that no prefix makes a
+    # "terahour" of "Thr".
+    "″": ("arcsecond", "arcseconds"),
+    "arcsec": ("arcsecond", "arcseconds"),
+    "arcmin": ("arcminute", "arcminutes"),
+    "hr": ("hour", "hours"),
+    "yr": ("year", "years"),
+    "kyr": ("thousand years", "thousand years"),
+    "Myr": ("million years", "million years"),
+    "Gyr": ("billion years", "billion years"),
+    "mag": ("magnitude", "magnitudes"),
 }
 
 #: Beyond this, trailing digits name a product rather than raise a unit to a power.
@@ -124,7 +136,9 @@ _EXPONENT_WORDS = {2: "square", 3: "cubic"}
 #: so the units that have an area or a volume are the units that may claim one. Negative
 #: exponents are not restricted: "s-1" is per second whatever the unit, and nothing else is
 #: spelled that way.
-_DIMENSIONAL = frozenset({"m", "cm", "mm", "km", "nm", "µm", "μm", "um", "Å", "in", "ft", "yd"})
+_DIMENSIONAL = frozenset(
+    {"m", "cm", "mm", "km", "nm", "µm", "μm", "um", "Å", "in", "ft", "yd", "arcsec", "arcmin"}
+)
 
 _SUPERSCRIPTS = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁻", "0123456789-")
 
@@ -135,7 +149,7 @@ _SUPERSCRIPTS = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁻", "0123456789-")
 #: "wt%", "wt.%" and "wt %" come first: read as letters and then a percent sign, the token stopped
 #: at "wt", and every electrolyte recipe was spoken as "fifteen wt percent".
 UNIT_TOKEN = re.compile(
-    r"(?:(?:wt|at|vol)\.?\s?%|°[CFK]?|[A-Za-zΩµμÅ][A-Za-zΩµμÅ°]*|%)"
+    r"(?:(?:wt|at|vol)\.?\s?%|°[CFK]?|″|[A-Za-zΩµμÅ][A-Za-zΩµμÅ°]*|%)"
     r"(?:[⁻\-^]?[0-9⁰¹²³⁴⁵⁶⁷⁸⁹]+)?"
     r"(?:\s*(?:/|·|\*)\s*(?:[A-Za-zΩµμÅ][A-Za-zΩµμÅ°]*|%)"
     r"(?:[⁻\-^]?[0-9⁰¹²³⁴⁵⁶⁷⁸⁹]+)?)*"

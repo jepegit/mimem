@@ -87,7 +87,7 @@ _NUMBER_BEFORE = re.compile(r"\d[\d,.]*\s*$")
 #: A number and the units after it, set apart by spaces: "0 m C-0.5 s-0.5", "820 mAh g-1".
 _UNIT_CHAIN = re.compile(
     r"(?<![\w.])(\d[\d,.]*)"
-    r"((?:\s+[A-Za-zΩµμÅ]{1,4}(?:[-−–]\d(?:\.\d+)?|[23])?(?!\w|\.\d))+)"
+    r"((?:\s+[A-Za-zΩµμÅ]{1,6}(?:[-−–]\d(?:\.\d+)?|[23])?(?!\w|\.\d))+)"
 )
 
 #: Capitals that, with a whole number after a dash, are as likely to name a sample or a figure as
@@ -97,6 +97,29 @@ _LABEL_LIKE = AMBIGUOUS_BARE | {"A", "N", "W"}
 #: "C/3" was "C three", which is also how a listener hears "3C": a slow charge, and one nine times
 #: as fast.
 _C_RATE = re.compile(r"(?<![\w/])C\s?/\s?(?=\d)")
+
+#: "39/45 trials", "T/2", "a/b = 1.1": the slash is the only sign of the division, and it was
+#: dropped, so these were "thirty nine forty five", "T two" and "a b equals". Two whole numbers only
+#: when the first is the smaller, because "50/50" and "80/20" are proportions, and not two years. Two
+#: letters only next to an equals sign, because "w/w" and "I/O" are abbreviations.
+_VARIABLE = r"[A-Za-zα-ωΑ-Ω]"
+_FRACTION = re.compile(
+    r"(?<![\w./^-])(?:"
+    rf"(?P<over>\d{{1,4}})/(?P<under>\d{{1,4}})(?![\w/]|\.\d)"
+    rf"|(?P<a>{_VARIABLE})/(?=\d{{1,3}}(?![\w/]|\.\d))"
+    rf"|(?P<b>{_VARIABLE})/(?={_VARIABLE}\s*[=≈<>≤≥])"
+    r")"
+)
+
+
+def _fraction(match: re.Match[str]) -> str:
+    if match["over"] is None:
+        return f"{match['a'] or match['b']} over "
+    over, under = match["over"], match["under"]
+    if int(over) >= int(under) or re.match(r"(?:19|20)\d\d$", over):
+        return match.group(0)
+    return f"{over} over {under}"
+
 
 #: A power of ten standing on its own, "10^-2", and the dash of a range of them.
 _POWER_OF_TEN = re.compile(
@@ -108,8 +131,11 @@ _POWER_OF_TEN = re.compile(
 _SPACED_HOURS = re.compile(r"(?<=\d)(\s+[mk]?[AW]) h\b(?![-−–]\d)")
 
 #: "9.1 mΩat rest": the space after an ohm sign set in a symbol font is lost in extraction, and the
-#: unit was then unknown and read as "m omega".
-_WELDED_OHM = re.compile(r"(?<=\d)(\s*[kMmµμ]?Ω)([a-z]+)")
+#: unit was then unknown and read as "m omega". "893 Ωcm2" was "omega cm", with the square gone.
+_WELDED_OHM = re.compile(r"(?<=\d)(\s*[kMmµμ]?Ω)(?=[a-z])")
+
+#: "C.3": a section of an appendix. The dot is neither a decimal point nor a stop.
+_APPENDIX_NUMBER = re.compile(r"(?<![\w.])([A-Z])\.(?=\d{1,2}(?!\w|\.\d))")
 
 _POWER_WORDS = {"1": "", "2": "square ", "3": "cubic "}
 
@@ -139,12 +165,6 @@ def _spaced_units(match: re.Match[str]) -> str:
         else:
             out += token
     return out
-
-
-def _split_welded_ohm(match: re.Match[str]) -> str:
-    # "Ωm" and "Ωcm" are resistivities.
-    unit, word = match.groups()
-    return match.group(0) if spoken_root(word) else f"{unit} {word}"
 
 
 def _power_of_ten(match: re.Match[str]) -> str:
@@ -402,8 +422,10 @@ class NumberVerbalizer:
 
     def __call__(self, text: str) -> str:
         text = _C_RATE.sub("C over ", text)
+        text = _FRACTION.sub(_fraction, text)
         text = _SPACED_HOURS.sub(r"\1h", text)
-        text = _WELDED_OHM.sub(_split_welded_ohm, text)
+        text = _WELDED_OHM.sub(r"\1 ", text)
+        text = _APPENDIX_NUMBER.sub(r"\1 ", text)
         text = _UNIT_CHAIN.sub(_spaced_units, text)
         for pattern, kind in self._passes:
             if kind == "plusminus":  # after "2.5 x 10^-3", which is one number

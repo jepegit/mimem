@@ -13,6 +13,8 @@ over-eager joining is visible rather than silent.
 from __future__ import annotations
 
 import re
+from collections import Counter
+from collections.abc import Iterable
 
 from mimem.ir import Block, BlockKind, DiagnosticLevel, Document
 
@@ -47,6 +49,7 @@ KEEP_HYPHEN_PREFIXES = frozenset(
     }
 )
 
+_WORD = re.compile(r"[^\W\d_]+(?:-[^\W\d_]+)*")
 _HYPHEN_BREAK = re.compile(r"(\w+)[-‐‑]\n(\w+)")
 _SOFT_BREAK = re.compile(r"[ \t]*\n[ \t]*")
 _MULTISPACE = re.compile(r"[ \t]{2,}")
@@ -67,13 +70,32 @@ _LIGATURES = {
     "‘": "'",
     "“": '"',
     "”": '"',
-    "−": "-",
     "‑": "-",  # non-breaking hyphen: a hyphen to a reader, an unknown to a regex
     "‐": "-",  # unicode hyphen
 }
 
 #: Blocks whose internal line structure carries meaning and must not be flattened.
 _LINE_SENSITIVE = frozenset({BlockKind.CODE, BlockKind.EQUATION, BlockKind.TABLE})
+
+
+#: A minus sign in front of a symbol, or with space on both sides of it next to one. As a
+#: hyphen it lost its meaning: "(-∞, 0)" and "T - δ" were read with a pause for the minus.
+#: Elsewhere it stays a hyphen, because some journals set "Li-S" and every "cm-2" with it.
+_SYMBOL = r"(?:[A-Za-zα-ωΑ-Ω∞∂∫√|](?![A-Za-z])|\()"
+_REAL_MINUS = re.compile(
+    rf"(?<=[\s(\[,=<>≤≥]) ?−(?=\s?{_SYMBOL})"
+    r"|(?<=(?<![A-Za-z])[A-Za-zα-ωΑ-Ω)\d]\s)−(?=\s)"
+)
+_KEPT_MINUS = "\ufdd1"  # a noncharacter, so it cannot be in the text already
+
+
+def _fold_characters(text: str) -> str:
+    """Ligatures, quotes and hyphens to one spelling each."""
+    text = _SOFT_HYPHEN.sub("", text)
+    text = _REAL_MINUS.sub(_KEPT_MINUS, text)
+    for src, dst in {**_LIGATURES, "−": "-"}.items():
+        text = text.replace(src, dst)
+    return text.replace(_KEPT_MINUS, "−")
 
 
 def joins_without_hyphen(left: str, right: str) -> bool:
@@ -94,12 +116,24 @@ def joins_without_hyphen(left: str, right: str) -> bool:
     return tail.lower() not in KEEP_HYPHEN_PREFIXES
 
 
-def dehyphenate_text(text: str) -> tuple[str, int, int]:
-    """Return ``(cleaned, joins, kept)`` for one block of text."""
-    text = _SOFT_HYPHEN.sub("", text)
-    for src, dst in _LIGATURES.items():
-        text = text.replace(src, dst)
+def _spellings(texts: Iterable[str]) -> Counter[str]:
+    """How often the document writes each word where no line break interferes."""
+    words: Counter[str] = Counter()
+    for text in texts:
+        for line in text.split("\n"):
+            # The last word of a line may be half of one, and so may the first of the next.
+            words.update(w.lower() for w in _WORD.findall(line)[1:-1])
+    return words
 
+
+def dehyphenate_text(text: str, spellings: Counter[str] | None = None) -> tuple[str, int, int]:
+    """Return ``(cleaned, joins, kept)`` for one block of text.
+
+    ``spellings`` is the document's own evidence, and it wins over the rules. The rules split
+    "in-stitutional", "La-grangian" and "Be-cause", because "in-plane" and "Li-ion" keep theirs,
+    and closed up "large-drop" in a paper that writes it with a hyphen everywhere else.
+    """
+    text = _fold_characters(text)
     joins = 0
     kept = 0
 
@@ -109,7 +143,13 @@ def dehyphenate_text(text: str) -> tuple[str, int, int]:
         # "cycle-\nto-cycle": the continuation is itself hyphenated, so the break fell inside a
         # compound that keeps all of its hyphens.
         continues_compound = m.string[m.end() : m.end() + 1] in {"-", "‐", "‑"}
-        if not continues_compound and joins_without_hyphen(left, right):
+        joined, hyphenated = (left + right).lower(), f"{left}-{right}".lower()
+        counts = spellings or Counter()
+        if counts[joined] != counts[hyphenated]:
+            join = counts[joined] > counts[hyphenated]
+        else:
+            join = joins_without_hyphen(left, right)
+        if not continues_compound and join:
             joins += 1
             return left + right
         kept += 1
@@ -124,13 +164,14 @@ def dehyphenate_text(text: str) -> tuple[str, int, int]:
 def dehyphenate(doc: Document) -> Document:
     """Flatten line breaks and repair split words across the whole document."""
     joins = kept = 0
+    spellings = _spellings(_fold_characters(b.text) for b in doc.blocks if b.text)
     for block in doc.blocks:
         if not block.text:
             continue
         if block.kind in _LINE_SENSITIVE:
             block.text = _normalise_only(block.text)
             continue
-        cleaned, j, k = dehyphenate_text(block.text)
+        cleaned, j, k = dehyphenate_text(block.text, spellings)
         block.text = cleaned
         joins += j
         kept += k
@@ -146,10 +187,7 @@ def dehyphenate(doc: Document) -> Document:
 
 def _normalise_only(text: str) -> str:
     """Ligature and quote normalisation without touching line structure."""
-    text = _SOFT_HYPHEN.sub("", text)
-    for src, dst in _LIGATURES.items():
-        text = text.replace(src, dst)
-    return text.rstrip()
+    return _fold_characters(text).rstrip()
 
 
 def block_is_blank(block: Block) -> bool:

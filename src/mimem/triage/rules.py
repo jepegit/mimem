@@ -52,7 +52,7 @@ _LABEL = r"(?:[A-Z][A-Za-z' -]{2,40}:\s*)?"
 #: the label was enough to miss the block entirely. "*Correspondence to: ... Ningbo 315103,
 #: P. R. China Tel/Fax: +86 574 87902102" was narrated in full, postcode and telephone number
 #: included, in a paper whose only two errors were those two numbers.
-_MARK = r"[\s*\u25a0\u25aa\u2022\u00b7\u2020\u2021\u00a7#|_-]*"
+_MARK = r"[\s*\u2217\u25a0\u25aa\u2022\u00b7\u2020\u2021\u00a7#|_-]*"
 
 #: The headings a journal puts over its back matter. Everything after one of these is
 #: acknowledgement, funding, competing interests or an address -- none of it for a listener.
@@ -126,6 +126,20 @@ BOILERPLATE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
         # audio track until rule COH-01 was written.
         "keyword list",
         re.compile(r"^" + _MARK + r"\**\s*key\s?words?\s*\**\s*:", re.I),
+    ),
+    (
+        # The line that a journal's LaTeX class prints on its own first page.
+        "typesetting banner",
+        re.compile(r"\btypeset\s+(?:using|by|in|with)\s+(?:AMS-?)?(?:L\s?A\s?)?T\s?EX", re.I),
+    ),
+    (
+        # "MSC 2020: 34C25, 34E10" was read out code by code, and 34E10 as a power of ten.
+        "subject codes",
+        re.compile(
+            r"^" + _MARK + r"(?:\d{4}\s+)?(?:MSC|PACS|JEL|AMS|Mathematics\s+Subject)\b"
+            r"(?:\s+(?:subject|codes?|classifications?|numbers?))*(?:\s*\(?\d{4}\)?)?\s*[:.\u2014]",
+            re.I,
+        ),
     ),
     (
         # A row of panel labels lifted out of a figure: "(a) (b) (c) (d)". It is a legend for
@@ -257,6 +271,20 @@ def function_share(text: str) -> float:
     return _function_words(words) / max(len(words), 1)
 
 
+#: A tick label.
+_TICK = re.compile(r"^[-\u2212]?\d+(?:\.\d+)?$")
+
+
+def is_axis(text: str) -> bool:
+    """The numbers along an axis, and its title: "0 30 60 90 Position angle east of north".
+
+    The title may have a function word in it, so counting those does not find it.
+    """
+    words = text.split()
+    ticks = sum(bool(_TICK.match(w)) for w in words)
+    return ticks >= 5 and ticks >= 0.5 * len(words) and not _SENTENCE_END.search(text)
+
+
 def reads_as_prose(text: str) -> bool:
     """Would a person reading this aloud be reading sentences?
 
@@ -271,6 +299,8 @@ def reads_as_prose(text: str) -> bool:
     s``). No prose block in twelve papers has eight words and no function word.
     """
     words = text.split()
+    if is_axis(text):
+        return False
     if len(words) < MIN_NOT_PROSE_WORDS:
         return True
     stretches = _SENTENCE_END.split(text)
@@ -281,6 +311,30 @@ def reads_as_prose(text: str) -> bool:
         if len(run) >= enough and _function_words(run) < MIN_FUNCTION_SHARE * len(run):
             return False
     return _function_words(words) > 0
+
+
+#: A run of letters longer than nearly every English word. Chemistry has longer ones.
+_LONG_RUN = re.compile(r"[^\W\d_]{20,}")
+#: In eleven arXiv papers no readable paragraph had more than a tenth of its letters in such runs,
+#: names of chemicals included, and no run-together one had under a quarter.
+MAX_RUN_TOGETHER = 0.2
+#: A short line that names one chemical can be over that share by itself.
+MIN_RUN_TOGETHER_LETTERS = 30
+
+#: The rule is COH-06, and the planner lists these passages in the notes: they are the paper's own
+#: text, not furniture, and nobody would know that they were missing.
+RUN_TOGETHER = "the PDF has lost the spaces between the words"
+
+
+def is_run_together(text: str) -> bool:
+    """ "Turnitoffwhenthetideisout": words nobody can follow by ear.
+
+    A PDF made from a word processor can lose the spaces of whole captions and transcripts. Read
+    out, one of these was a minute of noise.
+    """
+    letters = sum(c.isalpha() for c in text)
+    in_runs = sum(len(run) for run in _LONG_RUN.findall(text))
+    return in_runs >= MIN_RUN_TOGETHER_LETTERS and in_runs > MAX_RUN_TOGETHER * letters
 
 
 def _decide(block: Block) -> TriageDecision:
@@ -306,6 +360,9 @@ def _decide(block: Block) -> TriageDecision:
     for name, pattern in BOILERPLATE_PATTERNS:
         if pattern.search(block.text):
             return TriageDecision(action=TriageAction.DROP, rule="COH-01", reason=name)
+
+    if kind not in _TRANSFORM_KINDS and is_run_together(block.text):
+        return TriageDecision(action=TriageAction.DROP, rule="COH-06", reason=RUN_TOGETHER)
 
     if kind not in _TRANSFORM_KINDS and not reads_as_prose(block.text):
         return TriageDecision(
@@ -389,3 +446,8 @@ def retained(doc: Document) -> list[Block]:
 
 def dropped(doc: Document) -> list[Block]:
     return [b for b in doc.blocks if b.triage is not None and b.triage.action is TriageAction.DROP]
+
+
+def run_together(doc: Document) -> list[Block]:
+    """The passages left out because they cannot be understood by ear (rule COH-06)."""
+    return [b for b in dropped(doc) if b.triage is not None and b.triage.rule == "COH-06"]

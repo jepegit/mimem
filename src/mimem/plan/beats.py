@@ -795,7 +795,7 @@ def _strip_numbering(title: str) -> str:
     the *document's* section numbering, which is not the position the listener is at, and it is
     read aloud as a word by the number verbalizer.
     """
-    return re.sub(r"^\s*\d+(?:\.\d+)*\s*[.)-]?\s*", "", title.strip()).rstrip(".")
+    return re.sub(r"^\s*\d+(?:\.\d+)*\s*[.)-]?\s*", "", title.strip()).rstrip(".?!: ")
 
 
 def _spoken_title(title: str) -> str:

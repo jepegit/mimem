@@ -324,6 +324,10 @@ one sentence says that it is in the written notes, and `study.md` prints it. *(c
 reason, and `study.md` keeps a "what I left out" appendix. Nothing disappears without a trace.
 *(planner)*
 
+**COH-06** A passage where the PDF has lost the spaces between the words is left out, in every
+profile, because it cannot be followed by ear. It is listed under `COH-05` as a passage of the
+paper, not as furniture. *(classifier, planner)*
+
 ---
 
 ## 7. Non-prose verbalization (`NUM-*`, `MTH-*`, `TBL-*`, `FIG-*`, `CIT-*`, `SYM-*`)

@@ -81,11 +81,20 @@ def _pysbd_segmenter() -> Any | None:
 _LEADING_MARKER = re.compile(r"[⁰¹²³⁴⁵⁶⁷⁸⁹]+(?:\s*[,–-]\s*[⁰¹²³⁴⁵⁶⁷⁸⁹]+)*\s*")
 
 
+#: An abbreviation that always has its number after it.
+_POINTS_ON = re.compile(r"\b(?:Figs?|Eqs?|Refs?|Secs?|Tabs?|Nos?)\.$", re.IGNORECASE)
+_LOCATORS = frozenset("0123456789([S")
+
+
 def sentence_spans(text: str) -> list[tuple[int, int]]:
     """Character offsets of each sentence in ``text``."""
     spans = _raw_spans(text)
     out: list[tuple[int, int]] = []
     for start, end in spans:
+        if out and _POINTS_ON.search(text, *out[-1]) and text[start : start + 1] in _LOCATORS:
+            # "the cap (Fig. 1(b)), which": pysbd ends a sentence at a stop inside a bracket.
+            out[-1] = (out[-1][0], end)
+            continue
         # The splitter cuts right after the stop, which gives "dried overnight.⁴⁴" its marker
         # as the first word of the next sentence, and that sentence was read out from "forty four".
         marker = _LEADING_MARKER.match(text, start, end) if out else None

@@ -50,8 +50,8 @@ from mimem.plan.condense import least_worth_first, records, without, without_blo
 from mimem.plan.exposure import COUNTED_FORMS, exposure_log, spaced
 from mimem.plan.review import interleave
 from mimem.plan.spacing import Request, Slot, repetitions_for, schedule
+from mimem.plan.supplementary import left_out, supplementary_blocks
 from mimem.plan.supplementary import records as supplementary_records
-from mimem.plan.supplementary import supplementary_blocks
 from mimem.plan.support import (
     MIN_SECTION_WORDS,
     Support,
@@ -61,7 +61,7 @@ from mimem.plan.support import (
     gather,
 )
 from mimem.render.narrate import uses_superscript_citations
-from mimem.triage.rules import retained
+from mimem.triage.rules import RUN_TOGETHER, retained, run_together
 from mimem.verbalize.cohesion import unresolved_opening
 
 #: Prequestions: two to four per document (rule PRQ-01), whatever the profile asks for.
@@ -108,6 +108,7 @@ def plan(
     if profile.fit_to_budget and script.est_seconds > script.budget_seconds:
         script = _plan_to_fit(paper, registry, profile, listener, script, superscripts=superscripts)
     script.left_out.extend(supplementary_records(doc, beyond))
+    script.left_out.extend(left_out(doc, run_together(doc), rule="COH-06", reason=RUN_TOGETHER))
     return script
 
 

@@ -36,24 +36,34 @@ def drop_report(doc: Document, script: Script | None = None, *, max_examples: in
         "",
     ]
 
+    left_out = script.left_out if script is not None else []
     by_reason: dict[tuple[str, str], list[str]] = defaultdict(list)
+    listed = {block_id for p in left_out for block_id in p.block_ids}
     for block in gone:
+        if block.id in listed:
+            continue  # in full, below
         assert block.triage is not None
         by_reason[(block.triage.rule, block.triage.reason)].append(block.text)
 
-    left_out = script.left_out if script is not None else []
     for title, rule, why, passages in (
         (
             "Left out to fit the time",
             "DUR-02",
-            "The paper's own text, ranked least important for this profile.",
-            [p for p in left_out if not p.supplementary],
+            "The paper's own text, ranked least important for this profile. Build with `study` to "
+            "hear all of it.",
+            [p for p in left_out if p.rule == "DUR-02"],
         ),
         (
             "Supplementary information and appendices",
             "COH-01",
-            "Not part of the paper itself.",
+            "Not part of the paper itself. Build with `study` to hear all of it.",
             [p for p in left_out if p.supplementary],
+        ),
+        (
+            "Words run together in the PDF",
+            "COH-06",
+            "The PDF has lost the spaces between the words, so they cannot be followed by ear.",
+            [p for p in left_out if p.rule == "COH-06"],
         ),
     ):
         if not passages:
@@ -62,7 +72,7 @@ def drop_report(doc: Document, script: Script | None = None, *, max_examples: in
         lines += [
             f"## {title} — {len(passages)} passage(s), {words} words  <sub>{rule}</sub>",
             "",
-            f"{why} Build with `study` to hear all of it.",
+            why,
             "",
         ]
         for passage in passages:

@@ -143,7 +143,7 @@ The audit trail. This is the file to open when you disagree with something.
 | `concepts` | Every concept with its scores, **the signals that produced them**, and its exposure log |
 | `schedule` | Per concept: how many times you met it, when the last one was, and the interval the schedule was heading towards when the document ran out — the hand-off to part two |
 | `figures` | Every figure crop: its page, the rectangle it claims, the caption's subject, and where the prose refers to it |
-| `left_out` | Every passage of the paper that `skim` left out, with its section, page and reason: to keep its length, or because it is supplementary |
+| `left_out` | Every passage of the paper that was left out, with its section, page and reason: to keep a `skim` to its length, because it is supplementary, or, in every profile, because the PDF has lost the spaces between its words |
 | `dropped` | Every beat the duration budget removed, with the rule that authorised it |
 | `notes` | What the planner could not do, in plain language |
 | `chunks` | One per beat: id, start time, duration, pause after, content hash |

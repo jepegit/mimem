@@ -313,6 +313,30 @@ def reads_as_prose(text: str) -> bool:
     return _function_words(words) > 0
 
 
+#: A run of letters longer than nearly every English word. Chemistry has longer ones.
+_LONG_RUN = re.compile(r"[^\W\d_]{20,}")
+#: In eleven arXiv papers no readable paragraph had more than a tenth of its letters in such runs,
+#: names of chemicals included, and no run-together one had under a quarter.
+MAX_RUN_TOGETHER = 0.2
+#: A short line that names one chemical can be over that share by itself.
+MIN_RUN_TOGETHER_LETTERS = 30
+
+#: The rule is COH-06, and the planner lists these passages in the notes: they are the paper's own
+#: text, not furniture, and nobody would know that they were missing.
+RUN_TOGETHER = "the PDF has lost the spaces between the words"
+
+
+def is_run_together(text: str) -> bool:
+    """ "Turnitoffwhenthetideisout": words nobody can follow by ear.
+
+    A PDF made from a word processor can lose the spaces of whole captions and transcripts. Read
+    out, one of these was a minute of noise.
+    """
+    letters = sum(c.isalpha() for c in text)
+    in_runs = sum(len(run) for run in _LONG_RUN.findall(text))
+    return in_runs >= MIN_RUN_TOGETHER_LETTERS and in_runs > MAX_RUN_TOGETHER * letters
+
+
 def _decide(block: Block) -> TriageDecision:
     role, kind = block.role, block.kind
 
@@ -336,6 +360,9 @@ def _decide(block: Block) -> TriageDecision:
     for name, pattern in BOILERPLATE_PATTERNS:
         if pattern.search(block.text):
             return TriageDecision(action=TriageAction.DROP, rule="COH-01", reason=name)
+
+    if kind not in _TRANSFORM_KINDS and is_run_together(block.text):
+        return TriageDecision(action=TriageAction.DROP, rule="COH-06", reason=RUN_TOGETHER)
 
     if kind not in _TRANSFORM_KINDS and not reads_as_prose(block.text):
         return TriageDecision(
@@ -419,3 +446,8 @@ def retained(doc: Document) -> list[Block]:
 
 def dropped(doc: Document) -> list[Block]:
     return [b for b in doc.blocks if b.triage is not None and b.triage.action is TriageAction.DROP]
+
+
+def run_together(doc: Document) -> list[Block]:
+    """The passages left out because they cannot be understood by ear (rule COH-06)."""
+    return [b for b in dropped(doc) if b.triage is not None and b.triage.rule == "COH-06"]

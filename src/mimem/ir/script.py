@@ -231,7 +231,8 @@ class Section(Base):
 #: Raise this when a change means a paper has to be built again to benefit from it. 2 is the round
 #: that came out of five real arXiv papers: whole paragraphs, whole answers, no reference lists. 3
 #: has questions whose answers are about their subject, and skims of at most forty minutes. 4 came
-#: from six papers of other fields: the right headings, and fractions, powers and symbols said.
+#: from six papers of other fields: the right headings, fractions, powers and symbols said, and no
+#: questions about cut-off phrases or people.
 CARD_EDITION = 4
 
 
@@ -297,7 +298,8 @@ class DropRecord(Base):
 
 class LeftOut(Base):
     """A passage of the *paper* a profile left out (rule COH-05): to keep its length (``DUR-02``), or
-    because it is supplementary (``COH-01``). ``reason`` says which.
+    because it is supplementary (``COH-01``), or because its words have run together (``COH-06``).
+    ``reason`` says which.
 
     Not a :class:`DropRecord`: that is a beat mimem generated and then cut, and a reader has to be
     able to tell the two apart.

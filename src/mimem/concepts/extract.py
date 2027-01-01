@@ -348,6 +348,55 @@ PHRASE_BOUNDARY_VERBS = frozenset(
 #: "of" and "in" are fine -- "state of charge" and "loss of active material" are single terms.
 _INTERNAL_COORDINATOR = re.compile(r"\b(and|or|but|no|versus|vs)\b", re.I)
 
+#: Words a term cannot start or end with either. Apart from the list above, which is shared with
+#: other passes: "attitudes toward", "information about" and "including artificial" were subjects.
+_CUT_OFF = frozenset(
+    [
+        "toward",
+        "towards",
+        "about",
+        "across",
+        "along",
+        "around",
+        "including",
+        "concerning",
+        "regarding",
+        "beyond",
+        "behind",
+        "throughout",
+        "despite",
+        "except",
+        "unlike",
+        "never",
+        "cannot",
+        "only",
+        "who",
+        "whom",
+        "whose",
+    ]
+)
+
+#: Nouns that look like a past tense.
+_NOUNS_IN_ED = frozenset(
+    ["watershed", "seabed", "riverbed", "streambed", "linseed", "rapeseed", "airspeed"]
+)
+
+#: "Table S2" points at a page. It was a subject, and the question read "What did they report for?"
+_POINTER = re.compile(r"\b(?:tables?|figures?|figs?|equations?|eqs?|sections?)\.?\s+S?\d", re.I)
+
+#: "Berg et al", "Berg and Dahl et al": who did it, not what it is about.
+_PEOPLE = re.compile(r"\bet\s+al\b", re.I)
+_CITED = re.compile(r"\b([A-ZÅÄÖØÆ][\w'\u2019-]+)\s+et\s+al\b")
+
+#: A phrase that runs on into the next word at least this often is the front half of a longer one.
+#: "marine shallow" was always "marine shallow cumuli". A term that often stands before a noun,
+#: such as "machine learning", did so in under nine mentions of ten.
+RUNS_ON = 0.9
+#: A noun is hardly ever followed by an article; "models miss the" and "table reports the" are.
+TAKES_ARTICLE = 0.5
+
+_NEXT_WORD = re.compile(r"\s+([A-Za-z][\w'-]*)")
+
 _TOKEN = re.compile(r"[A-Za-z][\w'-]*")
 _MIN_PHRASE_WORDS = 2
 _MAX_PHRASE_WORDS = 4
@@ -411,6 +460,47 @@ def _is_phrase_like(words: list[str]) -> bool:
     return all(len(w) > 1 for w in words)
 
 
+def _is_cut_off(phrase: str) -> bool:
+    """Does the phrase stop, or start, where no term does?
+
+    "attitudes toward", "the decoder's", and "boat attempted", which is a subject and its verb.
+    Nor is "continued from previous page" one: a participle and what hangs on it.
+    """
+    words = phrase.lower().split()
+    if words[0] in _CUT_OFF or words[-1] in _CUT_OFF or re.search(r"['\u2019]s?$", words[-1]):
+        return True
+    if len(words) > 1 and words[0].endswith("ed") and words[1] in STOPWORDS:
+        return True
+    last = words[-1]
+    return len(words) > 1 and len(last) > 5 and last.endswith("ed") and last not in _NOUNS_IN_ED
+
+
+def _runs_on(blocks: list[Block], phrase: str) -> bool:
+    """Is the phrase only ever the front of something longer?
+
+    The window that finds repeated phrases has a longest size and no grammar, so it also finds
+    "marine shallow" and "trust in political". What the paper writes next tells them apart: a whole
+    term is followed by a stop, a verb or a preposition some of the time.
+    """
+    pattern = re.compile(rf"(?<!\w){re.escape(phrase)}(?!\w)", re.I)
+    ends = STOPWORDS | PHRASE_BOUNDARY_VERBS | _CUT_OFF
+    mentions = content = articles = 0
+    for block in blocks:
+        for start, end in block.sentences or [(0, len(block.text))]:
+            sentence = block.text[start:end]
+            for match in pattern.finditer(sentence):
+                mentions += 1
+                following = _NEXT_WORD.match(sentence, match.end())
+                word = following[1].lower() if following else ""
+                if word in {"a", "an", "the"}:
+                    articles += 1
+                elif word and word not in ends and not CLAUSE_LIKE.fullmatch(word):
+                    content += 1
+    if not mentions:
+        return False
+    return articles >= TAKES_ARTICLE * mentions or content + articles >= RUNS_ON * mentions
+
+
 def _content_blocks(doc: Document) -> list[Block]:
     """Blocks a concept may be extracted from: what the programme will actually narrate.
 
@@ -453,6 +543,11 @@ def extract(doc: Document) -> list[Candidate]:
         # "study are open-sourced" arrived through a different one than the filter guarding
         # against it. `record` is the only funnel they all go through.
         if CLAUSE_LIKE.search(canonical) or PUBLICATION_NOISE.search(canonical):
+            return
+        if _POINTER.search(canonical) or _PEOPLE.search(canonical):
+            return
+        # The authors wrote out what their acronym stands for, so that one is whole.
+        if evidence != "acronym" and _is_cut_off(canonical):
             return
         # "mA cm-2" is repeated in a battery paper as often as any term, and it became a card:
         # "What did they report for mA cm-two?"
@@ -510,13 +605,16 @@ def extract(doc: Document) -> list[Candidate]:
                 )
 
     author_words = _author_words(doc)
+    cited = {name.lower() for block in blocks for name in _CITED.findall(block.text)}
     for phrase, count in _repeated_phrases(blocks).items():
         if count < MIN_PHRASE_MENTIONS or _is_person_name(phrase, author_words):
+            continue
+        if all(word in cited for word in phrase.split()):
             continue
         home: Block | None = next(
             (b for b in blocks if phrase in b.text.lower()), blocks[0] if blocks else None
         )
-        if home is not None:
+        if home is not None and not _runs_on(blocks, phrase):
             record(_surface_form(blocks, phrase), ConceptKind.TERM, home, evidence="repetition")
 
     for candidate in candidates.values():

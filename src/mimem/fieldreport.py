@@ -418,8 +418,8 @@ def find_citation_remnants(passages: Iterable[Passage]) -> Finding | None:
 #: The placeholders ``mimem.verbalize.verbalize_block`` speaks for content it cannot read. A
 #: test builds them through ``verbalize_block`` itself, so a reworded placeholder fails there.
 _PLACEHOLDER = re.compile(
-    r"There is (?P<what>an equation|a passage of mathematics|a table|a figure|a code listing) "
-    r"here\. It is in the written notes\."
+    r"There (?:is|are) (?P<what>an equation|a formula|several formulas|a passage of mathematics"
+    r"|a table|a figure|a code listing) here\. (?:It is|They are) in the written notes\."
 )
 
 

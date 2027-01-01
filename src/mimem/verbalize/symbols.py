@@ -37,7 +37,7 @@ OPERATORS = {
     "≠": " not equal to ", "±": " plus or minus ", "∓": " minus or plus ",
     "×": " times ", "·": " times ", "∙": " times ", "÷": " divided by ",
     "→": " leads to ", "←": " comes from ", "↔": " is in equilibrium with ",
-    "⇒": " implies ", "∞": " infinity ", "∝": " is proportional to ",
+    "⇒": " implies ", "⇐": " is implied by ", "⇔": " if and only if ", "⊗": " tensor ", "∞": " infinity ", "∝": " is proportional to ",
     "∑": " the sum of ", "∫": " the integral of ", "∂": " partial ", "∇": " del ",
     "√": " the square root of ", "°": " degrees ", "%": " percent ",
     "+": " plus ", "&": " and ", "@": " at ",
@@ -50,7 +50,9 @@ OPERATORS = {
     # third look-alike of the two middle dots above) they were all 16 of its TTS-01 errors.
     "∈": " in ", "⋅": " times ",
     # Theorems in ecology and orbits in astronomy need these; battery papers never did.
-    "∉": " not in ", "∋": " containing ", "⊂": " is a subset of ", "⊆": " is a subset of ",
+    "∉": " not in ", "∌": " not containing ", "⊄": " is not a subset of ",
+    "≢": " is not equivalent to ", "≮": " not less than ", "≯": " not greater than ",
+    "∋": " containing ", "⊂": " is a subset of ", "⊆": " is a subset of ",
     "∪": " union ", "∩": " intersection ", "∀": " for all ", "∃": " there exists ",
     "↦": " maps to ", "≡": " is equivalent to ", "≃": " approximately ", "≅": " approximately ",
     "≲": " less than about ", "≳": " more than about ", "⊙": " sun ", "✓": " yes ", "✗": " no ",
@@ -69,7 +71,7 @@ OPERATORS = {
 #: mark gas and precipitate in a chemical equation -- which the equation handler has already
 #: reduced to prose by the time they are seen. None of them is ever said, and together they
 #: were 64 of 140 ``TTS-01`` failures across the corpus.
-DROP_CHARS = '§¶†‡•▪◦※★☆©®™|¦^_`{}[]()<>\\/*#$€£¥"¨˜´■□▲▼◆●∗∥‖⊥↑↓⟨⟩▷▶►◁ˆˇ'
+DROP_CHARS = '§¶†‡•▪◦※★☆©®™|¦^_`{}[]()<>\\/*#$€£¥"¨˜´■□▲▼◆●∗∥‖⊥↑↓⟨⟩▷▶►◁ˆˇ⏞⏟'
 
 #: The pieces a tall bracket is built from. The one around a system of equations is three of them,
 #: and they reached the audio when the equation did not come out as one.
@@ -86,6 +88,18 @@ _UNIT_TWICE = re.compile(r"(?<=\d)\s?(°[CF]?|″)\s*[-–—]\s*(?=\d[\d.]*\s?\
 #: A derivative with respect to time, "ẋ1". The digit after it was out of reach of the pass that
 #: reads names, and without one the dot was not said.
 _DOTTED = re.compile("(?<![^\\W\\d_])([A-Za-z])\u0307(?![^\\W\\d_])\\s?(\\d*)")
+
+#: The marks an author puts over a letter to name another quantity, where Unicode has no letter
+#: with the mark on it: "u̇", "v̂", "κ̄". They were dropped, and "u̇ = 1" became "u equals one",
+#: which is a different equation.
+_MARKS = {"\u0307": "dot", "\u0302": "hat", "\u0303": "tilde", "\u0304": "bar"}
+_MARKED = re.compile(
+    f"(?<![^\\W\\d_])([A-Za-z{''.join(GREEK)}])([{''.join(_MARKS)}])(?![^\\W\\d_]{{2}})\\s?(\\d*)"
+)
+#: TeX draws "≠" as a stroke and an equals sign, and the stroke was dropped as a stray accent: a
+#: condition "for v ≠ 0" was read as "for v equals zero".
+_STRUCK = re.compile("\\s*\u0338\\s*([=∈∋⊂≡<>])|([=∈∋⊂≡<>])\u0338")
+_NEGATED = {"=": "≠", "∈": "∉", "∋": "∌", "⊂": "⊄", "≡": "≢", "<": "≮", ">": "≯"}
 
 #: Subscripted and superscripted symbols, written the way a source that kept its markup writes
 #: them: ``f_0``, ``C_rate``, ``x^2``. Dropping the marker leaves the index stranded as a bare
@@ -183,6 +197,8 @@ def repair_diacritics(text: str) -> str:
     become a word -- is stripped, because an unattached accent has no sound.
     """
     repaired = _ORPHAN_MARK.sub(lambda m: f"{m.group(1)}{m.group(3)}{m.group(2)}", text)
+    repaired = unicodedata.normalize("NFC", repaired)
+    repaired = _MARKED.sub(lambda m: f"{m[1]} {_MARKS[m[2]]} {m[3]}", repaired)
     return _COMBINING.sub("", unicodedata.normalize("NFC", repaired))
 
 
@@ -206,6 +222,8 @@ def normalize(text: str) -> str:
 
     Idempotent, so calling it again inside a later stage costs nothing.
     """
+    text = _STRUCK.sub(lambda m: f" {_NEGATED[m[1] or m[2]]} ", text)
+    text = re.sub(r"⇐\s*⇒|⟺", "⇔", text).replace("⟹", "⇒")
     # Folding "10⁻⁸" gives "10-8", which is a range.
     text = _POWER.sub(lambda m: "10^" + unicodedata.normalize("NFKC", m.group(1)), text)
     # Folding an ellipsis gives three stops: "k = 1…10" was then "one.10".

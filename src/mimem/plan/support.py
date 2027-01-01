@@ -27,6 +27,7 @@ from mimem.ir import Block, BlockKind, BlockRole, Concept, Document, Span
 from mimem.plan.subject import is_about
 from mimem.triage.rules import retained
 from mimem.verbalize import verbalize_text
+from mimem.verbalize.maths import is_dense
 
 #: A sentence that defines something is the one to introduce a concept with.
 DEFINITIONAL = re.compile(
@@ -253,7 +254,7 @@ def best_sentence(
         weight = _ROLE_WEIGHT.get(block.role, 0.4)
         for start, end in sentences_of(block):
             raw = block.text[start:end].strip()
-            if not (MIN_SUPPORT_WORDS <= len(raw.split()) <= max_words):
+            if not (MIN_SUPPORT_WORDS <= len(raw.split()) <= max_words) or is_dense(raw):
                 continue
             spoken = verbalize_text(
                 raw, profile, listener, strip_superscripts=strip_superscripts
@@ -312,6 +313,8 @@ def gather(
             words = len(raw.split())
             if not (MIN_SUPPORT_WORDS <= words <= MAX_SUPPORT_WORDS) or is_fragment(raw):
                 continue
+            if is_dense(raw):
+                continue  # the programme does not read it out, so it cannot ask about it
             mentioned = concepts_in(raw, patterns)
             if not mentioned:
                 continue

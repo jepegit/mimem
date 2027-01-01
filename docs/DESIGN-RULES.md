@@ -369,10 +369,15 @@ symbols are, what happens as the key variable changes. *(KB §5.2; planner)*
 
 **MTH-02** Symbol-by-symbol reading only when the structure carries the meaning; use ClearSpeak-style
 natural phrasing, falling back to MathSpeak-style explicit bracketing for ambiguous structures
-(nested fractions, multi-term exponents, matrices). *(KB §5.2)*
+(nested fractions, multi-term exponents, matrices). Inline notation is put into words while its
+brackets still say what it is: "u of t", "the interval from zero to one", "x over two", "not equal
+to". Where notation could be something else -- a state of matter, a label, a unit, a reference --
+it is left alone. *(KB §5.2; verbalizer)*
 
-**MTH-03** Pure derivation steps are dropped from audio with a pointer to the written track.
-*(planner)*
+**MTH-03** Pure derivation steps are dropped from audio with a pointer to the written track. So is a
+sentence with more symbols than words, unless it states a measured value (`NUM-01`) or a reaction.
+Formulas that follow each other get one pointer between them, and each sentence left out is recorded
+under `COH-05`. *(planner)*
 
 **MTH-04** Full LaTeX is preserved in `study.md` for every equation, retained or dropped. *(lint)*
 

@@ -24,6 +24,7 @@ from mimem.verbalize.citations import (
     verbalize_citations,
 )
 from mimem.verbalize.formulas import spoken_formula, verbalize_formulas
+from mimem.verbalize.maths import restore_stacked_fractions, verbalize_maths
 from mimem.verbalize.numbers import (
     digits_to_words,
     int_to_words,
@@ -57,6 +58,7 @@ __all__ = [
     "verbalize_citations",
     "verbalize_formulas",
     "verbalize_indices",
+    "verbalize_maths",
     "verbalize_numbers",
     "verbalize_parentheticals",
     "verbalize_symbols",
@@ -90,13 +92,16 @@ def verbalize_text(
     # one spelling of each symbol. Subscript digits are the case that matters -- they have to
     # become digits before the number verbalizer runs, or they reach the audio track as digits.
     # The markers a PDF kept superscript go first, because folding is what would hide them.
-    text = normalize(strip_marked_citations(text))
+    text = normalize(strip_marked_citations(restore_stacked_fractions(text)))
     # The listener's lexicon goes first, before anything else can claim a token. Rule SYM-03
     # says a domain term wins over every default, and it cannot win if the number verbalizer
     # has already turned "NMC811" into "NMC eight one one" on its own terms.
     if listener and listener.lexicon:
         text = apply_lexicon(text, listener.lexicon)
     text = expand_mid_sentence_etc(text)
+    # Before the citations and the parentheses, which take "[0, T]" for a reference and "u(t)" for
+    # an aside. After the lexicon, which wins over every default (rule SYM-03).
+    text = verbalize_maths(text)
     text = verbalize_citations(
         text, verbosity=profile.citations, strip_superscripts=strip_superscripts
     )

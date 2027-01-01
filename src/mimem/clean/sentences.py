@@ -85,6 +85,22 @@ _LEADING_MARKER = re.compile(r"[⁰¹²³⁴⁵⁶⁷⁸⁹]+(?:\s*[,–-]\s*[�
 _POINTS_ON = re.compile(r"\b(?:Figs?|Eqs?|Refs?|Secs?|Tabs?|Nos?)\.$", re.IGNORECASE)
 _LOCATORS = frozenset("0123456789([S")
 
+#: How far back an open bracket still counts. One whose partner the PDF lost would otherwise join
+#: the rest of the paragraph to it.
+_OPEN_BRACKET = re.compile(r"\([^()]{0,40}$")
+
+
+def _inside_notation(text: str, start: int, end: int, following: int) -> bool:
+    """Is the cut at ``following`` in the middle of a formula?
+
+    pysbd takes "x)" for the label of a list item, so "then f(x) + g(x, y) = 0" was four
+    sentences: "then f", "(x) + g", "(x," and "y) = 0".
+    """
+    if text[start:end].rstrip()[-1:] in ".!?":
+        return False
+    welded = text[following : following + 1] == "(" and text[following - 1 : following].isalnum()
+    return welded or _OPEN_BRACKET.search(text, max(start, end - 60), end) is not None
+
 
 def sentence_spans(text: str) -> list[tuple[int, int]]:
     """Character offsets of each sentence in ``text``."""
@@ -93,6 +109,9 @@ def sentence_spans(text: str) -> list[tuple[int, int]]:
     for start, end in spans:
         if out and _POINTS_ON.search(text, *out[-1]) and text[start : start + 1] in _LOCATORS:
             # "the cap (Fig. 1(b)), which": pysbd ends a sentence at a stop inside a bracket.
+            out[-1] = (out[-1][0], end)
+            continue
+        if out and _inside_notation(text, *out[-1], start):
             out[-1] = (out[-1][0], end)
             continue
         # The splitter cuts right after the stop, which gives "dried overnight.⁴⁴" its marker

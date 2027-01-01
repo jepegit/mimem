@@ -36,6 +36,7 @@ from mimem.ir import (
 from mimem.ir.script import CARD_EDITION
 from mimem.plan.support import Support
 from mimem.verbalize import verbalize_block, verbalize_text
+from mimem.verbalize.maths import is_connective, is_dense
 
 #: Target speech length of one exposition beat, in seconds. Short enough that a segment is
 #: several beats -- the planner needs somewhere to cut (SEG-01) and something to re-synthesise
@@ -218,10 +219,83 @@ def exposition_beats(
         if (block.id, start, end) in skip:
             flush()  # do not weld the sentences either side of the gap into one beat
             continue
+        if is_dense(sentence):
+            flush()
+            out.append(_formula_beat(block, start, end, factory))
+            continue
         batch.append((start, end))
         seconds += factory.profile.seconds_for(sentence)
         if seconds >= BEAT_TARGET_SECONDS:
             flush()
+    flush()
+    return out
+
+
+#: Spoken for mathematics that is in the notes instead (rule MTH-03).
+ONE_FORMULA = "There is a formula here. It is in the written notes."
+SEVERAL_FORMULAS = "There are several formulas here. They are in the written notes."
+
+
+def _formula_beat(block: Block, start: int, end: int, factory: BeatFactory) -> Beat:
+    """A sentence that is mostly symbols: pointed to, and printed in full in ``study.md``."""
+    return factory.make(
+        BeatType.EQUATION,
+        ONE_FORMULA,
+        verbalize=False,
+        spans=[Span(block_id=block.id, char_start=start, char_end=end, page=block.page)],
+        rules=["MTH-03"],
+        written_text=block.text[start:end].strip(),
+        generated=False,
+    )
+
+
+def join_formulas(beats: list[Beat], factory: BeatFactory) -> list[Beat]:
+    """Point once to formulas that follow each other, and not once for each (rule MTH-03).
+
+    A proof comes out of a PDF as a dozen equations with "and", "so" and half a fraction between
+    them. One paper said "There is an equation here. It is in the written notes." six times in a
+    row, with "two u two zero" in the middle. What stood between is in the notes with the rest.
+    """
+    out: list[Beat] = []
+    run: list[Beat] = []
+
+    def words_of(beat: Beat) -> str:
+        return beat.written_text or beat.text
+
+    def flush() -> None:
+        nonlocal run
+        # A word or two before the next paragraph leads into that, not out of the formulas.
+        after: list[Beat] = []
+        while run and run[-1].type is BeatType.EXPOSITION:
+            if is_connective(words_of(run[-1]), most=0):
+                break
+            after.insert(0, run.pop())
+        if len(run) > 1:
+            out.append(
+                factory.make(
+                    BeatType.EQUATION,
+                    SEVERAL_FORMULAS,
+                    verbalize=False,
+                    spans=[span for beat in run for span in beat.spans],
+                    concept_ids=list(dict.fromkeys(c for beat in run for c in beat.concept_ids)),
+                    rules=["MTH-03"],
+                    written_text="\n\n".join(words_of(beat) for beat in run),
+                    generated=False,
+                )
+            )
+        else:
+            out.extend(run)
+        out.extend(after)
+        run = []
+
+    for beat in beats:
+        formula = beat.type is BeatType.EQUATION and "code" not in beat.text
+        between = beat.type is BeatType.EXPOSITION and is_connective(words_of(beat), most=2)
+        if formula or (run and between):
+            run.append(beat)
+            continue
+        flush()
+        out.append(beat)
     flush()
     return out
 

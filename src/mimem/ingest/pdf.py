@@ -563,6 +563,16 @@ def _mark_superscript(
         # A lone italic letter is a variable: "u²" and "u₂" were both "u two". A Greek letter
         # before it, as in "πr²", is another one.
         return f"^{text.strip()} "
+    if (
+        re.fullmatch(r"[A-Za-zα-ω]\s*", text)
+        and re.search(r"(?<![^\W\d_])(?<!/)[^\W\d_]$", before)
+        and int(span.get("flags", 0)) & ITALIC_FLAG
+        and previous is not None
+        and (int(previous.get("flags", 0)) & ITALIC_FLAG or before[-1] in "eR")
+    ):
+        # An italic letter raised after a lone letter is an exponent: "eᵛ" was "ev", which sounds
+        # like the name of one quantity. A footnote mark after a name follows a whole word.
+        return f"^{text.strip()} "
     # "Berg et al.¹⁷ find" is left for the citation pass, which knows its stop ends nothing.
     if not _CITATION_RUN.fullmatch(text) or before.rstrip().endswith("al."):
         return text

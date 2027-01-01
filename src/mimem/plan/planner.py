@@ -38,6 +38,7 @@ from mimem.ir import (
     DropRecord,
     Exposure,
     ExposureForm,
+    LeftOut,
     ScheduledReview,
     Script,
     Section,
@@ -66,6 +67,9 @@ from mimem.verbalize.cohesion import unresolved_opening
 
 #: Prequestions: two to four per document (rule PRQ-01), whatever the profile asks for.
 PREQUESTION_BOUNDS = (2, 4)
+
+#: Why a sentence is in the notes and not in the audio.
+MOSTLY_SYMBOLS = "mostly symbols, which cannot be followed by ear"
 
 #: How many passes the spacing repair may take before it gives up and reports instead.
 MAX_REPAIR_PASSES = 4
@@ -109,7 +113,33 @@ def plan(
         script = _plan_to_fit(paper, registry, profile, listener, script, superscripts=superscripts)
     script.left_out.extend(supplementary_records(doc, beyond))
     script.left_out.extend(left_out(doc, run_together(doc), rule="COH-06", reason=RUN_TOGETHER))
+    script.left_out.extend(_formulas_pointed_to(doc, script))
     return script
+
+
+def _formulas_pointed_to(doc: Document, script: Script) -> list[LeftOut]:
+    """A record of each sentence the programme points to instead of reading (rule COH-05).
+
+    An equation set on its own line was never going to be read, and ``study.md`` has it. A sentence
+    of the paper's prose is different: a listener would expect to have heard it.
+    """
+    blocks = {b.id: b for b in doc.blocks}
+    headings = {b.id: b.text.strip() for b in doc.blocks if b.kind is BlockKind.HEADING}
+    return [
+        LeftOut(
+            block_ids=[span.block_id],
+            section=headings.get(blocks[span.block_id].section_id or "", ""),
+            page=span.page,
+            rule="MTH-03",
+            reason=MOSTLY_SYMBOLS,
+            text=blocks[span.block_id].text[span.char_start : span.char_end].strip(),
+        )
+        for beat in script.beats()
+        if "MTH-03" in beat.rules
+        for span in beat.spans
+        if blocks[span.block_id].kind is not BlockKind.EQUATION
+        and re.search(r"\w", blocks[span.block_id].text[span.char_start : span.char_end])
+    ]
 
 
 def _plan_to_fit(
@@ -697,6 +727,7 @@ def _body(
             for beat in make.exposition_beats(block, ctx.factory, ctx.patterns, skip=ctx.covered):
                 body.append(beat)
                 body.extend(_elaboration_beats(ctx, beat))
+        body = make.join_formulas(body, ctx.factory)
         if not body:
             continue
 

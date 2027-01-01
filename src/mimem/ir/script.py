@@ -232,8 +232,8 @@ class Section(Base):
 #: that came out of five real arXiv papers: whole paragraphs, whole answers, no reference lists. 3
 #: has questions whose answers are about their subject, and skims of at most forty minutes. 4 came
 #: from six papers of other fields: the right headings, fractions, powers and symbols said, and no
-#: questions about cut-off phrases or people.
-CARD_EDITION = 4
+#: questions about cut-off phrases or people. 5 says inline mathematics in words.
+CARD_EDITION = 5
 
 
 class Card(Base):

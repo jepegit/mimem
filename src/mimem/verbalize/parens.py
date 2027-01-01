@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import re
 
+from mimem.verbalize.maths import written_length
 from mimem.verbalize.numbers import ONES
 from mimem.verbalize.units import UNIT_TOKEN, is_unit
 
@@ -49,7 +50,7 @@ def _replace(match: re.Match[str]) -> str:
         return ""
     if ACRONYM.match(inner):
         return f", or {inner},"
-    if len(inner.split()) <= MAX_ASIDE_WORDS:
+    if written_length(inner) <= MAX_ASIDE_WORDS:
         return f", {inner}" if _is_uncertainty(match, inner) else f", {inner},"
     return ""
 

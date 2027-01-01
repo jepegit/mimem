@@ -65,6 +65,12 @@ def drop_report(doc: Document, script: Script | None = None, *, max_examples: in
             "The PDF has lost the spaces between the words, so they cannot be followed by ear.",
             [p for p in left_out if p.rule == "COH-06"],
         ),
+        (
+            "Sentences that are mostly symbols",
+            "MTH-03",
+            "The audio says that there is a formula here. `study.md` has each one in its place.",
+            [p for p in left_out if p.rule == "MTH-03"],
+        ),
     ):
         if not passages:
             continue

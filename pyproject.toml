@@ -86,6 +86,7 @@ ignore = ["E501"]  # line length is handled by the formatter
 # minus signs, multiplication signs, en dashes and typographic quotes are their subject matter.
 "src/mimem/verbalize/__init__.py" = ["RUF002"]
 "src/mimem/verbalize/citations.py" = ["RUF001"]
+"src/mimem/verbalize/maths.py" = ["RUF001", "RUF002", "RUF003"]
 "src/mimem/verbalize/numbers.py" = ["RUF001", "RUF002"]
 "src/mimem/verbalize/symbols.py" = ["RUF001", "RUF002"]
 "src/mimem/verbalize/units.py" = ["RUF001", "RUF002"]
@@ -96,6 +97,7 @@ ignore = ["E501"]  # line length is handled by the formatter
 # minus signs -- and its tests feed them in, so the same characters are its subject matter.
 "src/mimem/fieldreport.py" = ["RUF001", "RUF003"]
 "tests/unit/test_fieldreport.py" = ["RUF001"]
+"tests/unit/test_maths_by_ear.py" = ["RUF001"]
 
 [tool.mypy]
 python_version = "3.11"

@@ -12,8 +12,27 @@ Identifiers -- DOIs, arXiv IDs, URLs, ISBNs -- are never spoken under any settin
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
+from dataclasses import dataclass
 
 from mimem.config import CitationVerbosity
+
+
+@dataclass(frozen=True)
+class CitationMarks:
+    """Which ambiguous citation styles the paper as a whole was seen to use.
+
+    Digits welded to a word, and numbers in round brackets, are references in one paper and data
+    in the next. One sentence cannot tell, so this is decided once per document, by
+    :func:`mimem.render.narrate.citation_marks`.
+    """
+
+    superscript: bool = False
+    #: The highest reference number cited as "(12)"; 0 when the paper does not cite that way.
+    last_round_reference: int = 0
+
+
+NO_MARKS = CitationMarks()
 
 #: Bracketed numeric citations: [1], [1,2], [1-3], [1, 2-4].
 NUMERIC_CITATION = re.compile(r"\[\s*\d+(?:\s*[-–,;]\s*\d+)*\s*\]")
@@ -382,6 +401,87 @@ def strip_superscript_citations(text: str) -> str:
     )
 
 
+#: Numbers alone in round brackets: "(38, 39)", "(8-10,40)". The PDF text layer often loses the
+#: space on either side, and the one after the full stop that follows.
+_ROUND_NUMBERS = re.compile(
+    r"\s*\((?P<run>\s*\d{1,3}(?:\s*[-–,;]\s*\d{1,3})*\s*)\)(?P<stop>[.,;:]?)(?P<next>[^\W\d_]|\()?"
+)
+
+#: What a reference follows: a word, perhaps with digits in it ("F1"), or a closing bracket or
+#: quotation mark. A list item "(2)" follows a colon or a semicolon, and a count often follows a
+#: bare number: "12% (35)".
+_CITED = re.compile(r"(?:[^\W\d_][\w.-]*(?<![.-])|\bal\.|[)\]\"'”’])$")
+
+#: Words that say the brackets hold something else: a list item, an equation, or data.
+_NOT_CITED = re.compile(
+    r"\b(?:and|or|equations?|eqs?|reactions?|steps?|ages?|aged|years?|range|median|mean)$", re.I
+)
+
+#: "It follows from (3) that": without the number the sentence falls apart. Before a stop, as in
+#: "reported in (10).", the preposition is tidied away with it.
+_LEANS_ON_NUMBER = re.compile(r"\b(?:by|from|in|of|see|to|with)$", re.I)
+
+#: A longer range is data: nobody cites "(18-65)".
+MAX_REFERENCE_RANGE = 15
+
+#: What makes round brackets a citation style: at least this many different numbers, most of the
+#: numbers up to the highest, and several lists or ranges. Numbered equations have the first two
+#: and not the third. Counts in a table of data have the third and not the second. A paper that
+#: also cites in square brackets, at least half as often, means something else by the round ones.
+MIN_ROUND_REFERENCES = 10
+MIN_ROUND_COVERAGE = 0.7
+MIN_ROUND_LISTS = 3
+
+
+def _round_reference(match: re.Match[str]) -> list[int]:
+    """The references this bracket cites, or an empty list when it holds something else."""
+    before = match.string[: match.start()]
+    if not _CITED.search(before[-40:]) or _NOT_CITED.search(before[-40:]):
+        return []
+    if not match["stop"] and _LEANS_ON_NUMBER.search(before[-40:]):
+        return []
+    cited: list[int] = []
+    for part in re.split(r"[,;]", match["run"]):
+        ends = [int(n) for n in re.split(r"[-–]", part)]
+        if len(ends) > 2 or ends[-1] - ends[0] > MAX_REFERENCE_RANGE:
+            return []
+        cited.extend(range(ends[0], ends[-1] + 1) if len(ends) == 2 else ends)
+    # References are listed in order, and a coordinate pair often is not.
+    return cited if cited and cited[0] > 0 and cited == sorted(set(cited)) else []
+
+
+def find_round_references(texts: Iterable[str]) -> int:
+    """The highest reference number a paper cites as "(12)", or 0 if that is not its style."""
+    numbers: set[int] = set()
+    lists = square = brackets = 0
+    for text in texts:
+        square += len(NUMERIC_CITATION.findall(text))
+        for match in _ROUND_NUMBERS.finditer(text):
+            cited = _round_reference(match)
+            numbers.update(cited)
+            brackets += bool(cited)
+            lists += len(cited) > 1
+    if lists < MIN_ROUND_LISTS or 2 * square >= brackets:
+        return 0
+    last = 0
+    for count, number in enumerate(sorted(numbers), start=1):
+        if count >= MIN_ROUND_REFERENCES and count / number >= MIN_ROUND_COVERAGE:
+            last = number
+    return last
+
+
+def strip_round_references(text: str, last: int) -> str:
+    """Remove "(38, 39)" from a paper that cites up to ``last`` this way (rule CIT-01)."""
+
+    def removed(match: re.Match[str]) -> str:
+        cited = _round_reference(match)
+        if not cited or cited[-1] > last:
+            return match.group(0)
+        return match["stop"] + (f" {match['next']}" if match["next"] else "")
+
+    return _ROUND_NUMBERS.sub(removed, text)
+
+
 def strip_identifiers(text: str) -> str:
     """Remove things that must never be spoken (rule NUM-05)."""
     for pattern in (URL, DOI, ARXIV, ISBN, EMAIL):
@@ -394,7 +494,7 @@ def verbalize_citations(
     *,
     verbosity: CitationVerbosity = CitationVerbosity.SUPPRESS,
     drop_cross_references: bool = True,
-    strip_superscripts: bool = False,
+    marks: CitationMarks = NO_MARKS,
 ) -> str:
     """Apply the citation policy to a piece of text.
 
@@ -421,11 +521,13 @@ def verbalize_citations(
     # it in the audio track whatever the verbosity setting.
     text = _ET_AL.sub("and colleagues", text)
 
-    if strip_superscripts:
+    if marks.superscript:
         text = strip_superscript_citations(text)
 
     text = _POINTING_AT_CITATION.sub("", text)
     text = NUMERIC_CITATION.sub("", text)
+    if marks.last_round_reference:
+        text = strip_round_references(text, marks.last_round_reference)
     if drop_cross_references:
         # Rewrite before deleting. A subject-position reference matches CROSS_REFERENCE too, and
         # whichever runs first decides whether the sentence keeps a subject.
@@ -455,7 +557,7 @@ def verbalize_citations(
     # A removal at the start of a sentence leaves the comma that separated it from the rest.
     text = re.sub(r"^\s*,\s*", "", text)
     text = re.sub(r"([.!?])\s*,\s*", r"\1 ", text)
-    if strip_superscripts:
+    if marks.superscript:
         # **A second pass, deliberately.** Deleting a cross-reference exposes markers the first
         # pass could not see: "(see Figure 5).54" has a bracket where the sentence's last letter
         # should be, and only becomes "electrodes.54" once the reference is gone and the space

@@ -57,7 +57,8 @@ copies, compares every file with the original, and never changes the volume. If 
 holds other mimem data, or anything else is in the way, it stops and says so.
 
 **Papers to build again.** A finished paper does not change when the app does. The list gives each
-paper's file, to upload again with the same choices. The old copy stays in the Library. To take it
+paper's file, to upload again with the same choices. Builds that failed in the old version are
+listed too, because the new one may manage them. The old copy stays in the Library. To take it
 out, move its folder out of `programmes`: your answers are not in there.
 
 ### Turning on Claude in Docker

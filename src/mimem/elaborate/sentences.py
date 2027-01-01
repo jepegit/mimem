@@ -86,11 +86,11 @@ def over_long(
     and nineteen spoken.
     """
     from mimem.lint.rules import SentenceLength
-    from mimem.render.narrate import uses_superscript_citations
+    from mimem.render.narrate import citation_marks
     from mimem.verbalize import verbalize_text
 
     limit = cap if cap is not None else SentenceLength.HARD_CAP
-    superscripts = uses_superscript_citations(doc)
+    marks = citation_marks(doc)
 
     out: list[LongSentence] = []
     for block in _narrated(doc):
@@ -98,7 +98,7 @@ def over_long(
             written = block.text[start:end].strip()
             if not written:
                 continue
-            spoken = verbalize_text(written, profile, listener, strip_superscripts=superscripts)
+            spoken = verbalize_text(written, profile, listener, marks=marks)
             words = len(spoken.split())
             if words > limit:
                 out.append(LongSentence(block.id, start, end, written, words))

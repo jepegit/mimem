@@ -60,8 +60,9 @@ from mimem.plan.support import (
     concept_pattern,
     gather,
 )
-from mimem.render.narrate import uses_superscript_citations
+from mimem.render.narrate import citation_marks
 from mimem.triage.rules import RUN_TOGETHER, retained, run_together
+from mimem.verbalize import CitationMarks
 from mimem.verbalize.cohesion import unresolved_opening
 
 #: Prequestions: two to four per document (rule PRQ-01), whatever the profile asks for.
@@ -100,13 +101,13 @@ def plan(
         raise ValueError("a brief is not planned: use `mimem build --llm -p brief`")
     # Decided once, on the whole document. The style is recognised by counting markers, and a
     # document with passages left out could fall under the count and have them read aloud.
-    superscripts = uses_superscript_citations(doc)
+    marks = citation_marks(doc)
     # Taken out before the budget is worked out: half length is half of the paper itself.
     beyond = [] if profile.supplementary else supplementary_blocks(doc)
     paper = without_blocks(doc, beyond)
-    script = _plan(paper, registry, profile, listener, superscripts=superscripts)
+    script = _plan(paper, registry, profile, listener, marks=marks)
     if profile.fit_to_budget and script.est_seconds > script.budget_seconds:
-        script = _plan_to_fit(paper, registry, profile, listener, script, superscripts=superscripts)
+        script = _plan_to_fit(paper, registry, profile, listener, script, marks=marks)
     script.left_out.extend(supplementary_records(doc, beyond))
     script.left_out.extend(left_out(doc, run_together(doc), rule="COH-06", reason=RUN_TOGETHER))
     return script
@@ -119,7 +120,7 @@ def _plan_to_fit(
     listener: Listener | None,
     whole: Script,
     *,
-    superscripts: bool,
+    marks: CitationMarks,
 ) -> Script:
     """Leave out as few passages as bring the programme inside its budget (rule DUR-02).
 
@@ -135,9 +136,7 @@ def _plan_to_fit(
 
     def attempt(count: int) -> Script:
         reduced = without(doc, order[:count])
-        script = _plan(
-            reduced, registry, profile, listener, superscripts=superscripts, budget=budget
-        )
+        script = _plan(reduced, registry, profile, listener, marks=marks, budget=budget)
         script.left_out = records(doc, order[:count], budget)
         return script
 
@@ -172,11 +171,11 @@ def _plan(
     profile: Profile,
     listener: Listener | None,
     *,
-    superscripts: bool,
+    marks: CitationMarks,
     budget: float | None = None,
 ) -> Script:
     """One pass of the planner. ``budget`` overrides the one worked out from ``doc``."""
-    factory = make.BeatFactory(profile, listener, strip_superscripts=superscripts)
+    factory = make.BeatFactory(profile, listener, marks=marks)
     concepts = dict(registry.concepts)
     ctx = _Context(
         doc=doc,
@@ -184,7 +183,7 @@ def _plan(
         listener=listener,
         registry=registry,
         factory=factory,
-        support=gather(doc, concepts, profile, listener, strip_superscripts=superscripts),
+        support=gather(doc, concepts, profile, listener, marks=marks),
         patterns={cid: concept_pattern(c) for cid, c in concepts.items()},
     )
 
@@ -493,7 +492,7 @@ def _card_pool(ctx: _Context, groups: list[tuple[Block | None, list[Block]]]) ->
             blocks,
             ctx.profile,
             ctx.listener,
-            strip_superscripts=ctx.factory.strip_superscripts,
+            marks=ctx.factory.marks,
             taken=spoken_answers,
         )
         if topic is not None:

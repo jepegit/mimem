@@ -26,7 +26,7 @@ from mimem.config import Listener, Profile
 from mimem.ir import Block, BlockKind, BlockRole, Concept, Document, Span
 from mimem.plan.subject import is_about
 from mimem.triage.rules import retained
-from mimem.verbalize import verbalize_text
+from mimem.verbalize import NO_MARKS, CitationMarks, verbalize_text
 
 #: A sentence that defines something is the one to introduce a concept with.
 DEFINITIONAL = re.compile(
@@ -233,7 +233,7 @@ def best_sentence(
     profile: Profile,
     listener: Listener | None = None,
     *,
-    strip_superscripts: bool = False,
+    marks: CitationMarks = NO_MARKS,
     max_words: int = MAX_SUPPORT_WORDS,
     taken: Collection[str] = (),
 ) -> Support | None:
@@ -255,9 +255,7 @@ def best_sentence(
             raw = block.text[start:end].strip()
             if not (MIN_SUPPORT_WORDS <= len(raw.split()) <= max_words):
                 continue
-            spoken = verbalize_text(
-                raw, profile, listener, strip_superscripts=strip_superscripts
-            ).strip()
+            spoken = verbalize_text(raw, profile, listener, marks=marks).strip()
             if len(spoken.split()) < MIN_SUPPORT_WORDS:
                 continue
             score = weight + _informativeness(raw) + _completeness(raw)
@@ -280,7 +278,7 @@ def best_sentence(
             blocks,
             profile,
             listener,
-            strip_superscripts=strip_superscripts,
+            marks=marks,
             max_words=MAX_LONG_SUPPORT_WORDS,
             taken=taken,
         )
@@ -293,7 +291,7 @@ def gather(
     profile: Profile,
     listener: Listener | None = None,
     *,
-    strip_superscripts: bool = False,
+    marks: CitationMarks = NO_MARKS,
 ) -> SupportPool:
     """Collect and rank the supporting sentences for every concept in ``concepts``."""
     patterns = {cid: concept_pattern(c) for cid, c in concepts.items()}
@@ -315,9 +313,7 @@ def gather(
             mentioned = concepts_in(raw, patterns)
             if not mentioned:
                 continue
-            spoken = verbalize_text(
-                raw, profile, listener, strip_superscripts=strip_superscripts
-            ).strip()
+            spoken = verbalize_text(raw, profile, listener, marks=marks).strip()
             if len(spoken.split()) < MIN_SUPPORT_WORDS:
                 continue  # the verbalizer removed most of it: a citation-only sentence
             definitional = bool(DEFINITIONAL.search(raw))

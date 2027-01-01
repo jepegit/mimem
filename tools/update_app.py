@@ -263,13 +263,16 @@ def edition_of(card: dict[str, Any]) -> int:
 def papers_to_rebuild(snapshot: Snapshot) -> list[Paper]:
     """Papers built before the newest improvement, unless a newer build of the same one exists.
 
-    A paper with no cards has nothing to tell its age by, so it is listed.
+    A paper with no cards has nothing to tell its age by, so it is listed. One built several times
+    is listed once, with the choices of its newest build.
     """
     cards = snapshot.records("cards.json")
     jobs = snapshot.records("job.json")
-    old: dict[Paper, tuple[str | None, str]] = {}
+    old: dict[tuple[str | None, str], Paper] = {}
     current: set[tuple[str | None, str]] = set()
-    for paper_id, record in sorted(snapshot.records("programme.json").items()):
+    records = snapshot.records("programme.json")
+    for paper_id in sorted(records, key=lambda i: (str(jobs.get(i, {}).get("created", "")), i)):
+        record = records[paper_id]
         paper = Paper(
             id=paper_id,
             title=str(record.get("title") or paper_id),
@@ -282,21 +285,53 @@ def papers_to_rebuild(snapshot: Snapshot) -> list[Paper]:
         if any(edition_of(card) >= EDITION for card in cards.get(paper_id, {}).get("cards", [])):
             current.add(same_paper)
         else:
-            old[paper] = same_paper
-    return [paper for paper, same_paper in old.items() if same_paper not in current]
+            old[same_paper] = paper
+    return [paper for same_paper, paper in old.items() if same_paper not in current]
+
+
+def failed_builds(snapshot: Snapshot) -> list[Paper]:
+    """Builds that failed and were never done again. A newer version often manages them."""
+
+    def key(paper_id: str, source: str, profile: str) -> tuple[str | None, str]:
+        return snapshot.hashes.get(f"programmes/{paper_id}/{source}", paper_id), profile
+
+    seen = {
+        key(paper_id, str(record.get("source", "")), str(record.get("profile", "")))
+        for paper_id, record in snapshot.records("programme.json").items()
+    }
+    failed = []
+    for job_id, job in sorted(snapshot.records("job.json").items()):
+        if job.get("status") != "failed":
+            continue
+        options = job.get("options", {})
+        source, profile = str(job.get("source", "")), str(options.get("profile", ""))
+        this = key(job_id, source, profile)
+        if this not in seen:
+            seen.add(this)
+            title = str(job.get("title") or source or job_id)
+            failed.append(Paper(job_id, title, source, profile, ai=bool(options.get("ai"))))
+    return failed
 
 
 def print_papers(snapshot: Snapshot, folder: Path) -> None:
     papers = papers_to_rebuild(snapshot)
-    jobs = snapshot.records("job.json").values()
-    failed = sum(job.get("status") == "failed" for job in jobs)
-    if failed:
-        print(f"\nNot listed below: {plural(failed, 'failed build')}.")
-    if not papers:
+    if papers:
+        print(
+            f"\n{plural(len(papers), 'paper')} to build again after the update, to get the newest"
+        )
+        print("improvements. Upload each file on the app's first page, with the same choices:")
+        list_papers(papers, folder)
+    else:
         print("\nNo paper needs to be built again.")
-        return
-    print(f"\n{plural(len(papers), 'paper')} to build again after the update, to get the newest")
-    print("improvements. Upload each file on the app's first page, with the same choices:")
+    failed = failed_builds(snapshot)
+    if failed:
+        print(
+            f"\n{plural(len(failed), 'build')} that failed before, and may work in the new version:"
+        )
+        list_papers(failed, folder)
+
+
+def list_papers(papers: list[Paper], folder: Path) -> None:
     for paper in papers:
         print(f"  - {paper.title}")
         print(f"    {paper.profile}, AI {'on' if paper.ai else 'off'}")

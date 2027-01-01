@@ -12,6 +12,7 @@ import pytest
 from mimem.config import CitationVerbosity, Listener, NumericFidelity, Profile
 from mimem.verbalize import verbalize_text
 from mimem.verbalize.citations import (
+    CitationMarks,
     count_superscript_citations,
     strip_superscript_citations,
     verbalize_citations,
@@ -150,7 +151,9 @@ def test_et_al_is_expanded_before_superscripts_are_stripped() -> None:
     """Ordering, not cosmetics: "Heimes et al.24" only loses its marker once "et al." has
     become "and colleagues", because the marker guard requires a lower-case letter in front."""
     assert "and colleagues" in verbalize_citations("Gorsch et al. compare cells")
-    out = verbalize_citations("proposed by Heimes et al.24 and Liu", strip_superscripts=True)
+    out = verbalize_citations(
+        "proposed by Heimes et al.24 and Liu", marks=CitationMarks(superscript=True)
+    )
     assert "24" not in out
     assert "and colleagues" in out
 

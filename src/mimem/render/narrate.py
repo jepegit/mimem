@@ -22,7 +22,14 @@ from dataclasses import dataclass, field
 from mimem.config import Listener, Profile
 from mimem.ir import Block, BlockKind, Document, TriageAction
 from mimem.triage.rules import retained
-from mimem.verbalize import count_superscript_citations, verbalize_block, verbalize_text
+from mimem.verbalize import (
+    NO_MARKS,
+    CitationMarks,
+    count_superscript_citations,
+    find_round_references,
+    verbalize_block,
+    verbalize_text,
+)
 from mimem.verbalize.citations import MIN_SUPERSCRIPT_EVIDENCE
 
 #: Headings are spoken, not displayed, so they need to sound like speech.
@@ -43,15 +50,20 @@ class Narration:
         return 60.0 * self.spoken_words / profile.wpm
 
 
-def uses_superscript_citations(doc: Document) -> bool:
-    """Does this paper cite with superscript numbers rather than brackets?
+def citation_marks(doc: Document) -> CitationMarks:
+    """Does this paper cite with superscript numbers, or with numbers in round brackets?
 
     Decided once for the whole document, like line numbering: a single digit welded to a
     word is far more likely to be a variable than a citation, and deleting it on that
-    evidence would be silent corruption. A few dozen of them is a house style.
+    evidence would be silent corruption. A few dozen of them is a house style. "(12)" is as
+    likely to be an equation or a count, and is decided the same way.
     """
-    found = sum(count_superscript_citations(b.text) for b in retained(doc))
-    return found >= MIN_SUPERSCRIPT_EVIDENCE
+    texts = [b.text for b in retained(doc)]
+    superscripts = sum(count_superscript_citations(text) for text in texts)
+    return CitationMarks(
+        superscript=superscripts >= MIN_SUPERSCRIPT_EVIDENCE,
+        last_round_reference=find_round_references(texts),
+    )
 
 
 def _heading_line(
@@ -59,18 +71,14 @@ def _heading_line(
     profile: Profile,
     listener: Listener | None,
     *,
-    strip_superscripts: bool = False,
+    marks: CitationMarks = NO_MARKS,
 ) -> str:
     """A heading is speech too.
 
     It is easy to forget, because a heading looks like a label rather than a sentence --
     and then "Tesla 4680 cell" and "retaining up to 70-80%" reach the engine unverbalized.
     """
-    text = (
-        verbalize_text(block.text, profile, listener, strip_superscripts=strip_superscripts)
-        .strip()
-        .rstrip(".")
-    )
+    text = verbalize_text(block.text, profile, listener, marks=marks).strip().rstrip(".")
     return f"{_SECTION_LEAD}{text}." if text else ""
 
 
@@ -82,12 +90,10 @@ def narrate(doc: Document, profile: Profile, listener: Listener | None = None) -
     spoken_words = 0
     rendered = 0
 
-    superscripts = uses_superscript_citations(doc)
+    marks = citation_marks(doc)
 
     title = doc.source.title or "Untitled"
-    spoken_title = verbalize_text(title, profile, listener, strip_superscripts=superscripts).rstrip(
-        "."
-    )
+    spoken_title = verbalize_text(title, profile, listener, marks=marks).rstrip(".")
     audio.append(f"{spoken_title}.")
     study.append(f"# {title}\n")
     if doc.source.authors:
@@ -96,10 +102,10 @@ def narrate(doc: Document, profile: Profile, listener: Listener | None = None) -
     for block in retained(doc):
         assert block.triage is not None
         if block.kind is BlockKind.HEADING:
-            spoken = _heading_line(block, profile, listener, strip_superscripts=superscripts)
+            spoken = _heading_line(block, profile, listener, marks=marks)
             study.append(f"\n{'#' * min((block.level or 1) + 1, 6)} {block.text.strip()}\n")
         else:
-            spoken = verbalize_block(block, profile, listener, strip_superscripts=superscripts)
+            spoken = verbalize_block(block, profile, listener, marks=marks)
             if block.triage.action is TriageAction.TRANSFORM:
                 pending[block.kind.value] = pending.get(block.kind.value, 0) + 1
             study.append(_study_entry(block))

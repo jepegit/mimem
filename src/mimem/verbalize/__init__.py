@@ -18,7 +18,10 @@ from __future__ import annotations
 from mimem.config import Listener, Profile
 from mimem.ir import Block, BlockKind, TriageAction
 from mimem.verbalize.citations import (
+    NO_MARKS,
+    CitationMarks,
     count_superscript_citations,
+    find_round_references,
     strip_identifiers,
     strip_marked_citations,
     verbalize_citations,
@@ -42,9 +45,12 @@ from mimem.verbalize.symbols import (
 from mimem.verbalize.units import is_unit, spoken_unit
 
 __all__ = [
+    "NO_MARKS",
+    "CitationMarks",
     "apply_lexicon",
     "count_superscript_citations",
     "digits_to_words",
+    "find_round_references",
     "int_to_words",
     "is_unit",
     "normalize",
@@ -81,7 +87,7 @@ def verbalize_text(
     profile: Profile,
     listener: Listener | None = None,
     *,
-    strip_superscripts: bool = False,
+    marks: CitationMarks = NO_MARKS,
 ) -> str:
     """Run the deterministic verbalization pipeline over a piece of prose."""
     if not text.strip():
@@ -97,9 +103,7 @@ def verbalize_text(
     if listener and listener.lexicon:
         text = apply_lexicon(text, listener.lexicon)
     text = expand_mid_sentence_etc(text)
-    text = verbalize_citations(
-        text, verbosity=profile.citations, strip_superscripts=strip_superscripts
-    )
+    text = verbalize_citations(text, verbosity=profile.citations, marks=marks)
     text = verbalize_parentheticals(text)
     text = verbalize_indices(text)
     # Before the numbers, and this order is the whole point: the number verbalizer deliberately
@@ -120,7 +124,7 @@ def verbalize_block(
     profile: Profile,
     listener: Listener | None = None,
     *,
-    strip_superscripts: bool = False,
+    marks: CitationMarks = NO_MARKS,
 ) -> str:
     """Speakable text for one block, or ``""`` if it has nothing to say."""
     if block.attrs.get("listing") == "symbols":
@@ -134,4 +138,4 @@ def verbalize_block(
         # Reading the words between the missing symbols produces "a quantity, a quantity,
         # a quantity", which is worse than saying nothing.
         return _PENDING_PROSE
-    return verbalize_text(block.text, profile, listener, strip_superscripts=strip_superscripts)
+    return verbalize_text(block.text, profile, listener, marks=marks)

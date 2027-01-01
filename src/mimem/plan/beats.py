@@ -35,7 +35,7 @@ from mimem.ir import (
 )
 from mimem.ir.script import CARD_EDITION
 from mimem.plan.support import Support
-from mimem.verbalize import verbalize_block, verbalize_text
+from mimem.verbalize import NO_MARKS, CitationMarks, verbalize_block, verbalize_text
 
 #: Target speech length of one exposition beat, in seconds. Short enough that a segment is
 #: several beats -- the planner needs somewhere to cut (SEG-01) and something to re-synthesise
@@ -68,14 +68,12 @@ class BeatFactory:
 
     profile: Profile
     listener: Listener | None = None
-    strip_superscripts: bool = False
+    marks: CitationMarks = NO_MARKS
     _seen: dict[str, int] = field(default_factory=dict)
 
     def speak(self, text: str) -> str:
         """Run text through the stage 5 verbalizers. Scaffolding included."""
-        return verbalize_text(
-            text, self.profile, self.listener, strip_superscripts=self.strip_superscripts
-        ).strip()
+        return verbalize_text(text, self.profile, self.listener, marks=self.marks).strip()
 
     @staticmethod
     def _closed(text: str) -> str:
@@ -292,9 +290,7 @@ def _non_prose_beat(
     block: Block, factory: BeatFactory, patterns: dict[str, re.Pattern[str]]
 ) -> list[Beat]:
     """A figure, table, equation or listing: the honest placeholder until M5's verbalizers."""
-    spoken = verbalize_block(
-        block, factory.profile, factory.listener, strip_superscripts=factory.strip_superscripts
-    )
+    spoken = verbalize_block(block, factory.profile, factory.listener, marks=factory.marks)
     if not spoken.strip():
         return []
     types = {

@@ -13,7 +13,7 @@ import pytest
 
 from mimem.config import Listener, load_profile
 from mimem.verbalize import verbalize_text
-from mimem.verbalize.citations import strip_superscript_citations
+from mimem.verbalize.citations import CitationMarks, strip_superscript_citations
 from mimem.verbalize.symbols import repair_diacritics
 
 # -- diacritics that arrived early -------------------------------------------------------------
@@ -272,12 +272,14 @@ def test_the_second_repair_still_knows_after_the_first_erased_the_evidence() -> 
 # -- reference markers the stripper walked past ------------------------------------------------
 #
 # All five shapes below reached the audio track of a real paper as bare numbers, and all five
-# came from a document ``uses_superscript_citations`` had already recognised: the paper was
+# came from a document ``citation_marks`` had already recognised: the paper was
 # known to cite this way, and the markers were left in anyway.
 
 
 def _spoken(text: str) -> str:
-    return verbalize_text(text, load_profile("study"), Listener(), strip_superscripts=True)
+    return verbalize_text(
+        text, load_profile("study"), Listener(), marks=CitationMarks(superscript=True)
+    )
 
 
 @pytest.mark.parametrize(
@@ -439,7 +441,7 @@ def test_the_words_a_cross_reference_is_made_of_still_work_as_words(text: str) -
 def test_generated_text_is_verbalized_the_way_the_factory_says() -> None:
     """A card prompt and a fallback transition are built from source text, so they carry
     whatever the source carries -- and they were reaching :func:`verbalize_text` directly,
-    where ``strip_superscripts`` defaults to False.
+    where ``marks`` defaults to none.
 
     In a paper that cites with superscript numbers, that left the reference marker in the
     generated half of a beat while the quoted half beside it had none: "were prepared from
@@ -451,7 +453,7 @@ def test_generated_text_is_verbalized_the_way_the_factory_says() -> None:
     title = "Synthesis and Microstructure.19"
     assert "19" in section_fallback_transition(BeatFactory(load_profile("study")), title)
     assert "19" not in section_fallback_transition(
-        BeatFactory(load_profile("study"), strip_superscripts=True), title
+        BeatFactory(load_profile("study"), marks=CitationMarks(superscript=True)), title
     )
 
 

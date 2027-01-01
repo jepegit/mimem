@@ -322,11 +322,24 @@ def test_a_paper_already_rebuilt_is_not_listed_again(tmp_path: Path) -> None:
     assert _listed(files, tmp_path) == ["old-skim"]
 
 
-def test_failed_builds_are_counted_because_they_are_not_listed(
+def test_a_failed_build_is_listed_until_the_paper_has_been_built(
     repo: Path, home: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    run(FakeDocker(repo, {"programmes/a/job.json": b'{"status": "failed"}'}), home)
-    assert "1 failed build" in capsys.readouterr().out
+    """Rehearsed 2027-01-01: both papers that failed in the old app were built by the new one."""
+    job = b'{"status": "failed", "source": "a.pdf", "title": "Tides", "options": {"profile": "%s"}}'
+    files = {
+        "programmes/a/job.json": job % b"study",
+        "programmes/a/a.pdf": b"same",
+        "programmes/again/job.json": job % b"study",
+        "programmes/again/a.pdf": b"same",
+    }
+    run(FakeDocker(repo, files), home)
+    said = capsys.readouterr().out
+    assert "1 build that failed before" in said and "Tides" in said
+    assert str(home / "mimem" / "programmes" / "a" / "a.pdf") in said
+
+    run(FakeDocker(repo, files | paper("b", current=True, pdf=b"same")), home)
+    assert "failed before" not in capsys.readouterr().out
 
 
 def test_a_paper_without_cards_is_listed_because_nothing_shows_its_age(tmp_path: Path) -> None:

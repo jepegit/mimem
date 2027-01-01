@@ -34,8 +34,8 @@ before anyone noticed.
 
 !!! note "Document-level evidence before document-level surgery"
 
-    Three behaviours here — stripping line numbers, stripping superscript citations, handling
-    maths placeholders — inspect the *whole document* before acting on any block. A single digit
+    Four behaviours here — stripping line numbers, stripping superscript citations, stripping
+    reference numbers in round brackets, handling maths placeholders — inspect the *whole document* before acting on any block. A single digit
     welded to a word is far more likely to be a variable than a citation; a few dozen of them is
     a house style. Deciding per block would silently corrupt papers.
 

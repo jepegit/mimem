@@ -98,7 +98,7 @@ accurate.*
 time of the retained source content). When the plan exceeds it, the planner drops beats in this
 order: analogy → second-order elaboration → optional figure descriptions → non-essential recaps.
 Retrieval beats and glosses are never dropped first. The paper's own passages are never dropped to
-meet the budget unless the profile asks for it (`fit_to_budget`, on in `skim`): then the least
+meet the budget unless the profile asks for it (`fit_to_budget`, on in `skim`, which also has a 40 minute cap): then the least
 important go first, and each one is listed under `COH-05`. *(planner; the ranking of passages is a
 judgement, not a finding)*
 
@@ -264,7 +264,9 @@ lint error. *(KB §1.1)*
 
 **RET-02** Prompts must be **response-congruent**: if the target is a mechanism, ask for the
 mechanism; if the target is a distinction, ask for the distinction. Prompt type is recorded on the
-card. *(KB §1.1; planner)*
+card. The answer also has to be **about** the subject of the question, not only mention it: a
+sentence that names the concept on its way to something else is never used, and a concept with no
+other sentence gets no question. *(KB §1.1; planner, `src/mimem/plan/subject.py`)*
 
 **RET-03** Prompt density: **one prompt per segment maximum**, at least one per section, plus the
 review block. Over-prompting destroys flow and burns the duration budget. *(config)*
@@ -315,7 +317,8 @@ biographical trivia, even when present in the source. *(KB §3.4; prompt + lint 
 content)*
 
 **COH-04** Every retained non-prose object must justify its seconds: a table/figure/equation is
-retained only if a retained claim depends on it. *(planner)*
+retained only if a retained claim depends on it. A list of symbols or parameters is never read out:
+one sentence says that it is in the written notes, and `study.md` prints it. *(clean, planner)*
 
 **COH-05** Drops are **recorded, not silent**: `manifest.json` lists every dropped block with its
 reason, and `study.md` keeps a "what I left out" appendix. Nothing disappears without a trace.

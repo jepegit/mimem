@@ -102,7 +102,12 @@ def least_worth_first(doc: Document, registry: ConceptRegistry) -> list[Passage]
 def without(doc: Document, passages: list[Passage]) -> Document:
     """``doc`` as the planner should see it. The document itself is not changed: the same IR has
     to be plannable again with a profile that reads all of it."""
-    gone = {block.id for passage in passages for block in passage.blocks}
+    return without_blocks(doc, [block for passage in passages for block in passage.blocks])
+
+
+def without_blocks(doc: Document, blocks: list[Block]) -> Document:
+    """``doc`` without these blocks. The document itself is not changed."""
+    gone = {block.id for block in blocks}
     return doc.model_copy(update={"blocks": [b for b in doc.blocks if b.id not in gone]})
 
 

@@ -19,11 +19,12 @@ repeating one; see :func:`SupportPool.take`.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass, field
 
 from mimem.config import Listener, Profile
 from mimem.ir import Block, BlockKind, BlockRole, Concept, Document, Span
+from mimem.plan.subject import is_about
 from mimem.triage.rules import retained
 from mimem.verbalize import verbalize_text
 
@@ -67,6 +68,20 @@ MIN_SUPPORT_WORDS = 6
 
 #: Above this, a sentence is too long to be a self-contained answer (rule SENT-01).
 MAX_SUPPORT_WORDS = 35
+
+#: Kinds that hold labels and rows, not statements.
+_NOT_SENTENCES = frozenset(
+    {
+        BlockKind.HEADING,
+        BlockKind.REFERENCE,
+        BlockKind.PAGE_ARTIFACT,
+        BlockKind.CAPTION,
+        BlockKind.TABLE,
+    }
+)
+
+#: Unless a section has nothing shorter (rule STR-06).
+MAX_LONG_SUPPORT_WORDS = 70
 
 
 #: How a piece of a sentence starts: in lower case, on punctuation, or on the label of a panel.
@@ -116,6 +131,7 @@ class Support:
     score: float
     definitional: bool = False
     causal: bool = False
+    about: bool = True  # the concept is what the sentence is about, so it can answer a question
 
 
 @dataclass
@@ -132,15 +148,21 @@ class SupportPool:
             return next((s for s in options if s.definitional), options[0] if options else None)
         return options[0] if options else None
 
-    def take(self, concept_id: str) -> Support | None:
+    def answers(self, concept_id: str) -> list[Support]:
+        """The sentences about a concept, strongest first: what a question on it may use."""
+        return [s for s in self.by_concept.get(concept_id, []) if s.about]
+
+    def take(self, concept_id: str, *, about: bool = False) -> Support | None:
         """The strongest support this concept has not spent yet (rule REP-01).
 
         ``None`` means the source has nothing left to say about it that has not been said. The
         planner turns that into a naming beat rather than a repetition, and records it.
+
+        ``about`` skips the sentences that only mention the concept (:mod:`mimem.plan.subject`).
         """
         for support in self.by_concept.get(concept_id, []):
             key = (concept_id, support.spoken)
-            if key in self._used:
+            if key in self._used or (about and not support.about):
                 continue
             self._used.add(key)
             return support
@@ -212,6 +234,8 @@ def best_sentence(
     listener: Listener | None = None,
     *,
     strip_superscripts: bool = False,
+    max_words: int = MAX_SUPPORT_WORDS,
+    taken: Collection[str] = (),
 ) -> Support | None:
     """The most informative sentence in a run of blocks, with its span.
 
@@ -224,17 +248,12 @@ def best_sentence(
         # more: a figure description is stored against its caption, and rule FIG-07's companion
         # says no card may take its answer from one. Cards come from the pool or from here, so
         # both doors have to be shut.
-        if block.kind in {
-            BlockKind.HEADING,
-            BlockKind.REFERENCE,
-            BlockKind.PAGE_ARTIFACT,
-            BlockKind.CAPTION,
-        }:
+        if block.kind in _NOT_SENTENCES:
             continue
         weight = _ROLE_WEIGHT.get(block.role, 0.4)
         for start, end in sentences_of(block):
             raw = block.text[start:end].strip()
-            if not (MIN_SUPPORT_WORDS <= len(raw.split()) <= MAX_SUPPORT_WORDS):
+            if not (MIN_SUPPORT_WORDS <= len(raw.split()) <= max_words):
                 continue
             spoken = verbalize_text(
                 raw, profile, listener, strip_superscripts=strip_superscripts
@@ -244,6 +263,8 @@ def best_sentence(
             score = weight + _informativeness(raw) + _completeness(raw)
             if is_fragment(raw):
                 score -= CUT_OFF_PENALTY
+            if spoken in taken:  # another question's answer (rule RET-06)
+                score -= CUT_OFF_PENALTY / 2
             if best is None or score > best.score:
                 best = Support(
                     concept_id="",
@@ -253,6 +274,16 @@ def best_sentence(
                     section_id=block.section_id,
                     score=score,
                 )
+    if best is None and max_words < MAX_LONG_SUPPORT_WORDS:
+        # Every sentence here is too long to answer well. The section still needs a question.
+        return best_sentence(
+            blocks,
+            profile,
+            listener,
+            strip_superscripts=strip_superscripts,
+            max_words=MAX_LONG_SUPPORT_WORDS,
+            taken=taken,
+        )
     return best
 
 
@@ -273,12 +304,7 @@ def gather(
         # Left in, it became the supporting sentence for a callback -- and since the caption is
         # also its figure's announcement, the programme said the same words twice and REP-01
         # caught it.
-        if block.kind in {
-            BlockKind.HEADING,
-            BlockKind.REFERENCE,
-            BlockKind.PAGE_ARTIFACT,
-            BlockKind.CAPTION,
-        }:
+        if block.kind in _NOT_SENTENCES:
             continue
         weight = _ROLE_WEIGHT.get(block.role, 0.4)
         for start, end in sentences_of(block):
@@ -315,6 +341,7 @@ def gather(
                         score=score,
                         definitional=definitional,
                         causal=causal,
+                        about=is_about(raw, patterns[cid]),
                     )
                 )
 

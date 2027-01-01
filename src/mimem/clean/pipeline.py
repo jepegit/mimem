@@ -14,9 +14,11 @@ Order matters and is not negotiable:
 5. **merge** -- needs artifacts already removed, or a running head glues two paragraphs
    together; and must run before sections, because merging rewrites block IDs.
 6. **sections** -- assigns the IDs that everything downstream references.
-7. **figures** -- pairs captions with the fragments they speak for; needs page geometry, which
+7. **tables** -- rows that arrived as paragraphs become one table block, before the captions
+   look for what they speak for.
+8. **figures** -- pairs captions with the fragments they speak for; needs page geometry, which
    survives this far, and section IDs, which it records against.
-8. **sentences** -- last, so it segments final text.
+9. **sentences** -- last, so it segments final text.
 """
 
 from __future__ import annotations
@@ -39,6 +41,7 @@ from mimem.clean.line_numbers import strip_line_numbers
 from mimem.clean.merge import merge_continuations
 from mimem.clean.sections import assign_sections
 from mimem.clean.sentences import split_sentences
+from mimem.clean.tables import gather_tables
 from mimem.ir import BlockKind, Document
 
 _STAGE = "clean"
@@ -69,6 +72,7 @@ def clean(doc: Document, *, drop_empty: bool = True) -> Document:
     # have to be done again.
     split_back_matter(doc)
     assign_sections(doc)
+    gather_tables(doc)
     link_figures(doc)
     split_sentences(doc)
 

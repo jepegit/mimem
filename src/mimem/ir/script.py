@@ -229,8 +229,9 @@ class Section(Base):
 
 
 #: Raise this when a change means a paper has to be built again to benefit from it. 2 is the round
-#: that came out of five real arXiv papers: whole paragraphs, whole answers, no reference lists.
-CARD_EDITION = 2
+#: that came out of five real arXiv papers: whole paragraphs, whole answers, no reference lists. 3
+#: has questions whose answers are about their subject, and skims of at most forty minutes.
+CARD_EDITION = 3
 
 
 class Card(Base):
@@ -294,7 +295,8 @@ class DropRecord(Base):
 
 
 class LeftOut(Base):
-    """A passage of the *paper* a profile left out to keep its length (rules DUR-02, COH-05).
+    """A passage of the *paper* a profile left out (rule COH-05): to keep its length (``DUR-02``), or
+    because it is supplementary (``COH-01``). ``reason`` says which.
 
     Not a :class:`DropRecord`: that is a beat mimem generated and then cut, and a reader has to be
     able to tell the two apart.
@@ -306,6 +308,10 @@ class LeftOut(Base):
     rule: str
     reason: str
     text: str = ""
+
+    @property
+    def supplementary(self) -> bool:
+        return self.rule == "COH-01"
 
 
 class Script(Base):

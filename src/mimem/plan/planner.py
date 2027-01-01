@@ -46,10 +46,12 @@ from mimem.ir import (
 )
 from mimem.plan import beats as make
 from mimem.plan.budget import budget_seconds, enforce
-from mimem.plan.condense import least_worth_first, records, without
+from mimem.plan.condense import least_worth_first, records, without, without_blocks
 from mimem.plan.exposure import COUNTED_FORMS, exposure_log, spaced
 from mimem.plan.review import interleave
 from mimem.plan.spacing import Request, Slot, repetitions_for, schedule
+from mimem.plan.supplementary import records as supplementary_records
+from mimem.plan.supplementary import supplementary_blocks
 from mimem.plan.support import (
     MIN_SECTION_WORDS,
     Support,
@@ -99,10 +101,14 @@ def plan(
     # Decided once, on the whole document. The style is recognised by counting markers, and a
     # document with passages left out could fall under the count and have them read aloud.
     superscripts = uses_superscript_citations(doc)
-    script = _plan(doc, registry, profile, listener, superscripts=superscripts)
-    if not profile.fit_to_budget or script.est_seconds <= script.budget_seconds:
-        return script
-    return _plan_to_fit(doc, registry, profile, listener, script, superscripts=superscripts)
+    # Taken out before the budget is worked out: half length is half of the paper itself.
+    beyond = [] if profile.supplementary else supplementary_blocks(doc)
+    paper = without_blocks(doc, beyond)
+    script = _plan(paper, registry, profile, listener, superscripts=superscripts)
+    if profile.fit_to_budget and script.est_seconds > script.budget_seconds:
+        script = _plan_to_fit(paper, registry, profile, listener, script, superscripts=superscripts)
+    script.left_out.extend(supplementary_records(doc, beyond))
+    return script
 
 
 def _plan_to_fit(
@@ -208,6 +214,7 @@ def _plan(
         _straight_read_seconds(script),
         profile.duration_multiplier,
         profile.duration_floor_seconds,
+        profile.duration_cap_seconds,
     )
     _add_segment_prompts(ctx, script)
 
@@ -246,6 +253,7 @@ def _plan(
         _straight_read_seconds(script),
         profile.duration_multiplier,
         profile.duration_floor_seconds,
+        profile.duration_cap_seconds,
     )
     if budget is not None:
         script.budget_seconds = budget
@@ -373,6 +381,13 @@ def _place_figures(blocks: list[Block]) -> list[Block]:
 _PROSE_KINDS = frozenset({BlockKind.PARAGRAPH, BlockKind.LIST_ITEM, BlockKind.UNKNOWN})
 
 
+def _spoken_words(blocks: list[Block]) -> int:
+    """Words that are read out. A table or a figure is one sentence saying that it is there, so a
+    section with nothing else left in it has nothing to ask about (rule STR-06)."""
+    announced = {BlockKind.TABLE, BlockKind.CAPTION}
+    return sum(len(b.text.split()) for b in blocks if b.kind not in announced)
+
+
 def _merge_fragments(
     groups: list[tuple[Block | None, list[Block]]],
     *,
@@ -385,8 +400,8 @@ def _merge_fragments(
     """
     out: list[tuple[Block | None, list[Block]]] = []
     for heading, blocks in groups:
-        words = sum(len(b.text.split()) for b in blocks)
-        above = sum(len(b.text.split()) for b in out[-1][1]) if out else 0
+        words = _spoken_words(blocks)
+        above = _spoken_words(out[-1][1]) if out else 0
         # A heading whose every passage was left out may still have a figure under it, and there is
         # nothing in that to ask a question about (rule STR-06).
         stands = pack and above >= PACK_WORDS and any(b.kind in _PROSE_KINDS for b in blocks)
@@ -396,11 +411,11 @@ def _merge_fragments(
             continue
         out.append((heading, blocks))
     # Packing can leave a short *last* group, which has nothing after it to fill it up.
-    if pack and len(out) > 1 and sum(len(b.text.split()) for b in out[-1][1]) < MIN_SECTION_WORDS:
+    if pack and len(out) > 1 and _spoken_words(out[-1][1]) < MIN_SECTION_WORDS:
         _, blocks = out.pop()
         out[-1] = (out[-1][0], out[-1][1] + blocks)
     # A short *first* group has nothing above it, so it takes the next group with it.
-    if len(out) > 1 and sum(len(b.text.split()) for b in out[0][1]) < MIN_SECTION_WORDS:
+    if len(out) > 1 and _spoken_words(out[0][1]) < MIN_SECTION_WORDS:
         heading, blocks = out[0]
         following_heading, following_blocks = out[1]
         out[:2] = [(heading or following_heading, blocks + following_blocks)]
@@ -446,7 +461,7 @@ def _card_pool(ctx: _Context, groups: list[tuple[Block | None, list[Block]]]) ->
         mentioned = [
             c
             for c in ctx.registry.ranked()
-            if ctx.patterns[c.id].search(text) and ctx.support.best(c.id) is not None
+            if ctx.patterns[c.id].search(text) and ctx.support.answers(c.id)
         ]
         eligible = [c for c in mentioned if c.id not in used]
         introduced_here = [c for c in eligible if first_mention.get(c.id) in block_ids]
@@ -478,8 +493,10 @@ def _card_pool(ctx: _Context, groups: list[tuple[Block | None, list[Block]]]) ->
             ctx.profile,
             ctx.listener,
             strip_superscripts=ctx.factory.strip_superscripts,
+            taken=spoken_answers,
         )
         if topic is not None:
+            spoken_answers.add(topic.spoken)
             cards.append(
                 make.topic_card(
                     _section_title(heading, blocks), topic, _section_id(heading), ctx.factory
@@ -493,7 +510,7 @@ def _reused_card_concept(
 ) -> tuple[Concept | None, Support | None]:
     """The highest-scoring concept here that still has something unsaid about it."""
     for concept in mentioned:
-        support = ctx.support.take(concept.id)
+        support = ctx.support.take(concept.id, about=True)
         if support is not None:
             return concept, support
     return None, None
@@ -530,12 +547,12 @@ def _unshared_support(ctx: _Context, concept: Concept, taken: set[str]) -> Suppo
     sentence should still get its question (``STR-06``); the duplicate is then reported by
     ``RET-06`` rather than silently costing the section its card.
     """
-    options = ctx.support.by_concept.get(concept.id, [])
-    definitional = [s for s in options if s.definitional]
-    for candidate in (*definitional, *options):
+    options = ctx.support.answers(concept.id)
+    ranked = [*(s for s in options if s.definitional), *options]
+    for candidate in ranked:
         if candidate.spoken not in taken:
             return candidate
-    return ctx.support.best(concept.id, definitional=True)
+    return ranked[0] if ranked else None
 
 
 def _retarget_transitions(ctx: _Context, script: Script) -> None:
@@ -973,7 +990,7 @@ def _add_segment_prompts(ctx: _Context, script: Script) -> None:
                 # practice spent without being had.
                 support = None
                 for _ in range(MAX_SUPPORT_TRIES):
-                    candidate = ctx.support.take(concept_id)
+                    candidate = ctx.support.take(concept_id, about=True)
                     if candidate is None:
                         break
                     span = candidate.span

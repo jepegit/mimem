@@ -63,7 +63,7 @@ Four ship with mimem. Pick with `--profile`. These three read the paper to you:
 
 | | `skim` | `study` | `drill` |
 |---|---|---|---|
-| Length vs. the paper | 0.5× | 1.4× | 2.2× |
+| Length vs. the paper | 0.5×, at most 40 minutes | 1.4× | 2.2× |
 | Questions | 1 per section | 1 per segment | 2 per segment |
 | Times an idea comes back | 1 | 2–3 | 3–5 |
 | Use it for | deciding whether to read it properly | the default | material you have to own |
@@ -72,8 +72,11 @@ Four ship with mimem. Pick with `--profile`. These three read the paper to you:
 and methods first, then whatever says least about the paper's main ideas. Every section except an
 appendix keeps its best passage for as long as there is something else to cut. `study.md` lists
 everything that was left out, under "Left out of this programme", so you can check what you missed.
-A short paper is the exception to 0.5×: a skim is not squeezed below about five
-minutes. When what is left of a section is too short to stand alone, it is joined to the one before,
+Supplementary information and appendices are left out of a skim before anything is ranked, and
+listed there too. Set `supplementary: true` in a copy of the profile to hear them, and
+`duration_cap_seconds` to change the 40 minutes.
+
+A short paper is the exception to 0.5×: a skim is not squeezed below about five minutes. When what is left of a section is too short to stand alone, it is joined to the one before,
 and the programme says its name: "Now the part on full cells." To switch the leaving out off, set `fit_to_budget: false` in a copy of the profile.
 
 The fourth, `brief`, is for when you have five minutes. A model writes it from the paper: the

@@ -69,7 +69,7 @@ def test_every_paragraph_is_read_under_its_own_section(skim: BuildResult) -> Non
 
 def test_the_question_on_screen_has_digits(tmp_path: Path) -> None:
     source = tmp_path / "paper.md"
-    text = "NMC811 is a layered oxide that stores lithium. Every cell in the study used NMC811.\n"
+    text = "NMC811 cells store lithium in layers. We kept the NMC811 cells at rest for a year.\n"
     source.write_text("# Cathodes\n\n" + f"{text}\n" * 6, encoding="utf-8")
     build_all(source, tmp_path / "out", load_profile("study", Settings()))
     cards = json.loads((tmp_path / "out/cards.json").read_text(encoding="utf-8"))["cards"]

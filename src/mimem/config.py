@@ -167,6 +167,11 @@ class Profile(BaseModel):
     #: inside its budget (:mod:`mimem.plan.condense`). Off, exposition is never cut and an
     #: over-long plan says so.
     fit_to_budget: bool = False
+    #: The most a programme may take, however long the paper is, in seconds. Only with
+    #: ``fit_to_budget`` can it be kept: half of a long paper was still an hour.
+    duration_cap_seconds: float | None = Field(default=None, gt=0)
+    #: Narrate the supporting information and appendices. Off, they are left out and listed.
+    supplementary: bool = True
     #: Set, the profile is a *brief* of about this many minutes: a model writes it from the
     #: paper (:mod:`mimem.brief`) instead of the planner reading the paper aloud.
     brief_minutes: float | None = Field(default=None, gt=0)

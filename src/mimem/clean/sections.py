@@ -115,6 +115,14 @@ def _is_reference_entry(text: str) -> bool:
     return bool(_REFERENCE_MARKER.match(text) and _REFERENCE_SIGNAL.search(text))
 
 
+#: What opens the supporting information, when it is in the same file as the paper.
+SUPPLEMENTARY = re.compile(
+    r"^\s*(?:electronic\s+)?(?:support(?:ing|ive)|supplement(?:ary|al))\s+"
+    r"(?:information|materials?|data|notes?|text|figures?|tables?|methods|results|discussion)\b",
+    re.I,
+)
+
+
 def role_for_heading(text: str) -> BlockRole | None:
     """Map a heading's text onto a rhetorical role, or ``None`` if it is a content heading."""
     stripped = _LEADING_NUMBER.sub("", text.strip())
@@ -153,7 +161,7 @@ def assign_sections(doc: Document) -> Document:
     stack: list[Block] = []  # heading blocks, outermost first
     current_role = BlockRole.UNKNOWN
     seen_heading = False
-    in_backmatter = False
+    in_backmatter = past_references = False
 
     for block in doc.blocks[front_end:]:
         if block.kind is BlockKind.HEADING:
@@ -164,6 +172,11 @@ def assign_sections(doc: Document) -> Document:
             block.section_id = block.id
 
             role = role_for_heading(block.text)
+            if past_references and SUPPLEMENTARY.match(block.text):
+                # Before the references this heading is over one line saying that there is some.
+                # After them it is over the thing itself, and all of it was dropped as back matter.
+                role = BlockRole.APPENDIX
+            past_references = past_references or role is BlockRole.REFERENCES
             if role is not None:
                 current_role = role
                 in_backmatter = role in {
@@ -189,6 +202,7 @@ def assign_sections(doc: Document) -> Document:
 
         if _RUN_IN_REFERENCES.match(block.text):
             current_role, in_backmatter, seen_heading = BlockRole.REFERENCES, True, True
+            past_references = True
         block.parent_id = stack[-1].id if stack else None
         block.section_id = stack[-1].id if stack else None
         block.role = current_role if seen_heading else BlockRole.UNKNOWN

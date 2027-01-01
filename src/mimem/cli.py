@@ -1576,8 +1576,7 @@ def _print_script_summary(script: Script, profile: Profile) -> None:
         console.print(f"  [yellow]note[/] {note}", style="dim")
     if script.left_out:
         console.print(
-            f"  {len(script.left_out)} of the paper's passages left out to fit; they are listed "
-            "in study.md",
+            f"  {len(script.left_out)} of the paper's passages left out; they are listed in study.md",
             style="dim",
         )
     if script.dropped:

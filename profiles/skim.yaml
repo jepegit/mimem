@@ -2,14 +2,19 @@
 name: skim
 description: >
   Half-length pass. Structure, claims and headline numbers; one prompt per section, one
-  exposure per concept, no analogies. The least important passages are left out, and listed.
+  exposure per concept, no analogies. The least important passages are left out, and listed. At most
+  forty minutes, and without the supplementary information.
 
 wpm: 165
 duration_multiplier: 0.5
 # Half the default. At ten minutes a paper of 1,300 words was "skimmed" in the time it takes to
 # read it; much below five, the opening and the review leave no room for the paper.
 duration_floor_seconds: 300
+# Half of a long paper is still an hour, and nobody decides what to read from an hour of audio.
+duration_cap_seconds: 2400
 fit_to_budget: true
+# The paper itself, not its supporting information or appendices.
+supplementary: false
 
 segments:
   target_min: 40

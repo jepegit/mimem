@@ -83,10 +83,9 @@ or invented. Those become real descriptions in M5.
 Capacity declined smoothly over 500 cycles with no abrupt step, which is the signature of
 a process that repeats a little every cycle rather than a single mechanical failure.  <sub>p2</sub>
 
-**Q.** What did the part on Results and Discussion say? Take a few seconds.
+**Q.** What did the part on Results and Discussion say?
 
-**A.** Here's the answer about Results and Discussion. Particles recovered from cycled
-electrodes were largely intact…  <sub>p2</sub>
+**A.** Particles recovered from cycled electrodes were largely intact…  <sub>p2</sub>
 ```
 
 The written track keeps the exact numerals the audio track had to spell out (`NUM-06`), the page

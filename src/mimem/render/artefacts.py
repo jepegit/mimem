@@ -166,17 +166,17 @@ def render_study(script: Script, doc: Document | None = None) -> str:
     images = _figure_images(doc)
 
     out.append("\n## Before you start\n")
-    out.extend(_study_beat(b, images) for b in script.opening)
+    out.extend(_study_beat(script, b, images) for b in script.opening)
 
     for section in script.sections:
         out.append(f"\n## {section.title}\n")
         for segment in section.segments:
             for beat in segment.beats:
-                out.append(_study_beat(beat, images))
+                out.append(_study_beat(script, beat, images))
 
     if script.review:
         out.append("\n## Review\n")
-        out.extend(_study_beat(b, images) for b in script.review)
+        out.extend(_study_beat(script, b, images) for b in script.review)
 
     if script.left_out:
         out.append("\n## Left out of this programme\n")
@@ -246,7 +246,9 @@ def _study_brief(script: Script) -> list[str]:
                     page = f" (p{span.page})" if span.page else ""
                     quoted.append(f"[{number[span.block_id]}]{page} {text}\n")
             cited = "".join(f"[{number[span.block_id]}]" for span in beat.spans)
-            out.append(f"{beat.attrs.get('point', beat.text)} {cited}".rstrip() + "\n")
+            out.append(
+                f"{beat.attrs.get('point') or script.as_written(beat)} {cited}".rstrip() + "\n"
+            )
     if script.notes:
         out.append("\n## Notes\n")
         out.extend(f"- {note}" for note in script.notes)
@@ -281,10 +283,12 @@ def _equation_appendix(script: Script, doc: Document | None, sofar: str) -> list
     return out
 
 
-def _study_beat(beat: Beat, images: dict[str, tuple[str, str]] | None = None) -> str:
+def _study_beat(
+    script: Script, beat: Beat, images: dict[str, tuple[str, str]] | None = None
+) -> str:
     """One beat in the written track: the source sentence, its page, and who wrote it."""
     label = _SCAFFOLDING_LABEL.get(beat.type)
-    body = (beat.written_text or beat.text).strip()
+    body = script.as_written(beat).strip()
 
     if beat.type is BeatType.PROMPT:
         return f"\n**Q.** {body}\n"

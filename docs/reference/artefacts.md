@@ -59,9 +59,9 @@ a process that repeats a little every cycle.  <sub>p2</sub>
 
 *here's a way to picture it:* A cast-iron pan that seasons itself…
 
-**Q.** What did the part on Results and Discussion say? Take a few seconds.
+**Q.** What did the part on Results and Discussion say?
 
-**A.** Here's the answer… Particles recovered from cycled electrodes were largely intact…  <sub>p2</sub>
+**A.** Particles recovered from cycled electrodes were largely intact…  <sub>p2</sub>
 ```
 
 Three things it keeps that the audio cannot: the **exact numerals** the audio spelled out, the

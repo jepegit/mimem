@@ -32,6 +32,7 @@ from mimem.assistant.server import (
     study_session,
 )
 from mimem.assistant.workspace import SourceError, Workspace, resolve_source, slugify
+from mimem.ir import Script
 
 PAPER = (
     "# Interphase repair limits silicon anode life\n\n"
@@ -153,6 +154,23 @@ def test_reading_a_section_is_capped(programme: dict) -> None:
     section = read_programme(programme["id"], part="audio", section=0)
     assert section["text"]
     assert len(section["text"]) <= MAX_TEXT_CHARS
+
+
+def test_a_section_to_read_shows_answers_as_written(workspace: Workspace, programme: dict) -> None:
+    """The assistant reads sections from the script, not from study.md, so it needs this too."""
+    path = workspace.directory(programme["id"]) / "script.json"
+    script = Script.from_json(path.read_text(encoding="utf-8"))
+    index, answer = next(
+        (i, b) for i, s in enumerate(script.sections) for b in s.beats() if b.type == "answer"
+    )
+    card = script.card(answer.card_id or "")
+    assert card is not None
+    card.written_answer = "It lost 5 % in 500 cycles."
+    path.write_text(script.to_json(), encoding="utf-8")
+
+    read = read_programme(programme["id"], part="study", section=index)["text"]
+    assert "It lost 5 % in 500 cycles." in read
+    assert answer.text not in read
 
 
 def test_an_unknown_section_is_refused(programme: dict) -> None:
@@ -348,7 +366,6 @@ def test_new_cards_are_introduced_a_few_at_a_time(tmp_path: Path) -> None:
 
 
 def test_a_beat_explains_itself(programme: dict) -> None:
-    from mimem.ir import Script
 
     workspace = Workspace.open()
     script = Script.from_json((workspace.directory(programme["id"]) / "script.json").read_bytes())

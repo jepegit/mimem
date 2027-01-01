@@ -73,6 +73,7 @@ def test_the_programme_it_belongs_to_is_not_touched(programme: Path) -> None:
     assert {p.name: p.read_bytes() for p in programme.iterdir() if p.is_file()} == before
     study = (programme / "recap" / "study.md").read_text(encoding="utf-8")
     assert "decreased by 12.5%. [1]" in study and "The cold cells lost 3.1%" in study
+    assert f"{QUESTION.question}\n" in study, "a question to read needs no spoken cue"
 
 
 def test_a_number_in_the_question_is_checked_too(programme: Path) -> None:

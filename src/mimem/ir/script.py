@@ -368,6 +368,23 @@ class Script(Base):
     def card(self, card_id: str) -> Card | None:
         return next((c for c in self.cards if c.id == card_id), None)
 
+    def as_written(self, beat: Beat) -> str:
+        """What to show a reader for this beat (rule NUM-06).
+
+        A question or an answer is written on its card, not on the beat. ``study.md`` used to
+        print the beat, so it said "five percent" about a card that held "5 %". A card from a
+        build that predates the written forms falls back to what was spoken.
+        """
+        card = self.card(beat.card_id) if beat.card_id else None
+        if card and beat.type is BeatType.ANSWER and card.written_answer:
+            return card.written_answer
+        if card and card.written_prompt:
+            if beat.type is BeatType.PROMPT:  # without "Take a few seconds.": that is for the ear
+                return card.written_prompt
+            if beat.type is BeatType.PREQUESTION:  # keeps its "First."
+                return beat.text.replace(card.prompt, card.written_prompt)
+        return beat.written_text or beat.text
+
     def timeline(self) -> list[tuple[Beat, float]]:
         """Each beat with the second it starts at. The clock every spacing rule is measured on."""
         out: list[tuple[Beat, float]] = []

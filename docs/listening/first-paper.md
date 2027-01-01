@@ -76,6 +76,9 @@ uv run mimem quiz out/paper --heard 1d
 
 It logs what you recalled and how long after listening. [The options](../reference/cli.md#quiz).
 
+If you already review in Anki, `uv run mimem anki out/paper` writes the same questions to a file
+that [Anki can import](../reference/cli.md#anki).
+
 ## Make it yours
 
 The single biggest improvement available to you is telling mimem what you already know. Copy the

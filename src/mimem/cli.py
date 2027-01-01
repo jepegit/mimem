@@ -23,6 +23,7 @@ from rich.table import Table
 
 from mimem import __version__
 from mimem import env as dotenv
+from mimem.anki import ANKI_FILE, export_anki
 from mimem.brief import BriefError
 from mimem.clean import clean as run_clean
 from mimem.concepts import build as build_registry
@@ -1051,6 +1052,46 @@ def quiz(
         + (" (stopped early)" if result.stopped_early else "")
     )
     console.print(f"[dim]logged to {log_path}[/]")
+
+
+@app.command()
+def anki(
+    programme: Annotated[Path, typer.Argument(help="a build directory, as `mimem build` left it")],
+    out: Annotated[
+        Path | None,
+        typer.Option("--out", "-o", help=f"the file to write (default {ANKI_FILE} beside it)"),
+    ] = None,
+    deck: Annotated[
+        str | None,
+        typer.Option("--deck", help="the Anki deck, :: for subdecks (default mimem::<title>)"),
+    ] = None,
+) -> None:
+    """Write a programme's cards to a text file that Anki can import.
+
+    In Anki, choose File > Import and pick the file. Importing it again after a rebuild updates
+    the cards that are already there and keeps their review history.
+    """
+    try:
+        result = export_anki(load_programme(programme), out or programme / ANKI_FILE, deck=deck)
+    except (QuizError, OSError) as exc:
+        _fail(escape(str(exc)))
+        return
+    for count, reason in (
+        (result.no_answer, "no answer"),
+        (result.repeated_id, "same id as an earlier card (build the paper again to fix it)"),
+    ):
+        if count:
+            console.print(f"[yellow]{count} left out:[/] {reason}", soft_wrap=True)
+    if not result.exported:
+        _fail("no cards to export, so no file was written")
+        return
+    noun = "card" if result.exported == 1 else "cards"
+    console.print(
+        f"[green]wrote[/] {escape(str(result.path))}: {result.exported} {noun} "
+        f"for the deck {escape(result.deck)}",
+        soft_wrap=True,
+    )
+    console.print("[dim]in Anki: File > Import, and pick this file[/]")
 
 
 @app.command("rules")

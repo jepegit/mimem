@@ -202,7 +202,8 @@ both paths call.
 
 - **Publishing to PyPI**, which turns the install line into `uvx mimem-mcp`.
 - **Speech**, which is still M7 and still the thing that makes a programme a programme.
-- **Anki export**, for people who already have a review habit and do not want another one.
+- **Anki export**, for people who already have a review habit and do not want another one. Built
+  2026-12-31 as `mimem anki`.
 
 ## 12. Done when
 

@@ -322,6 +322,17 @@ def test_a_paper_already_rebuilt_is_not_listed_again(tmp_path: Path) -> None:
     assert _listed(files, tmp_path) == ["old-skim"]
 
 
+def test_a_paper_built_several_times_is_listed_once(tmp_path: Path) -> None:
+    """The old copy stays in the Library, so each round of rebuilding added a line per paper."""
+    files = paper("b-first", current=False, pdf=b"same") | paper(
+        "a-newest", current=False, pdf=b"same"
+    )
+    for name, day in (("b-first", "2026-12-19"), ("a-newest", "2026-12-30")):
+        path = f"programmes/{name}/job.json"
+        files[path] = json.dumps(json.loads(files[path]) | {"created": day}).encode()
+    assert _listed(files, tmp_path) == ["a-newest"]
+
+
 def test_a_failed_build_is_listed_until_the_paper_has_been_built(
     repo: Path, home: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

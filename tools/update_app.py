@@ -263,13 +263,16 @@ def edition_of(card: dict[str, Any]) -> int:
 def papers_to_rebuild(snapshot: Snapshot) -> list[Paper]:
     """Papers built before the newest improvement, unless a newer build of the same one exists.
 
-    A paper with no cards has nothing to tell its age by, so it is listed.
+    A paper with no cards has nothing to tell its age by, so it is listed. One built several times
+    is listed once, with the choices of its newest build.
     """
     cards = snapshot.records("cards.json")
     jobs = snapshot.records("job.json")
-    old: dict[Paper, tuple[str | None, str]] = {}
+    old: dict[tuple[str | None, str], Paper] = {}
     current: set[tuple[str | None, str]] = set()
-    for paper_id, record in sorted(snapshot.records("programme.json").items()):
+    records = snapshot.records("programme.json")
+    for paper_id in sorted(records, key=lambda i: (str(jobs.get(i, {}).get("created", "")), i)):
+        record = records[paper_id]
         paper = Paper(
             id=paper_id,
             title=str(record.get("title") or paper_id),
@@ -282,8 +285,8 @@ def papers_to_rebuild(snapshot: Snapshot) -> list[Paper]:
         if any(edition_of(card) >= EDITION for card in cards.get(paper_id, {}).get("cards", [])):
             current.add(same_paper)
         else:
-            old[paper] = same_paper
-    return [paper for paper, same_paper in old.items() if same_paper not in current]
+            old[same_paper] = paper
+    return [paper for same_paper, paper in old.items() if same_paper not in current]
 
 
 def failed_builds(snapshot: Snapshot) -> list[Paper]:

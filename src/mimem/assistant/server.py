@@ -271,7 +271,7 @@ def read_programme(
     chosen = script.sections[section]
     beats = chosen.beats()
     body = "\n\n".join(
-        (b.written_text or b.text) if part == "study" else b.text for b in beats if b.text.strip()
+        script.as_written(b) if part == "study" else b.text for b in beats if b.text.strip()
     )
     text, truncated = _clip(body)
     return {

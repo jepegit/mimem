@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from mimem.ir import BeatType, Script
+from mimem.ir import Beat, BeatType, Card, Script, SourceMeta
 from mimem.lint import lint
 from mimem.render import (
     answer_on_screen,
@@ -96,6 +96,53 @@ def test_a_card_from_an_older_build_still_shows_its_answer(written: dict[str, st
     """Programmes built before ``written_answer`` existed are still on people's disks."""
     card = {"answer": "It fell by five percent.", **written}
     assert answer_on_screen(card) == "It fell by five percent."
+
+
+def _asked(**written: str) -> Script:
+    """A programme of one question: held open at the start, then asked and answered."""
+    card = Card(
+        id="k_1",
+        subject="TP53",
+        prompt="What did they report for TP five three?",
+        answer="Here's the answer about TP five three. It fell by five percent.",
+        **written,
+    )
+    return Script(
+        doc_id="d",
+        source=SourceMeta(),
+        cards=[card],
+        opening=[
+            Beat(id="t_0", type=BeatType.PREQUESTION, text=f"First. {card.prompt}", card_id="k_1")
+        ],
+        review=[
+            Beat(
+                id="t_1",
+                type=BeatType.PROMPT,
+                text=f"{card.prompt} Take a few seconds.",
+                card_id="k_1",
+            ),
+            Beat(id="t_2", type=BeatType.ANSWER, text=card.answer, card_id="k_1"),
+        ],
+    )
+
+
+def test_the_written_track_shows_questions_and_answers_as_written() -> None:
+    """Rule NUM-06. study.md printed "five percent" beside a card that held "5 %"."""
+    script = _asked(
+        written_prompt="What did they report for TP53?", written_answer="It fell by 5 %."
+    )
+    study = render_study(script)
+    assert "First. What did they report for TP53?" in study
+    assert "**Q.** What did they report for TP53?\n" in study
+    assert "**A.** It fell by 5 %." in study
+    assert "five" not in study
+    assert "five percent" in render_audio(script), "what is heard does not change"
+
+
+def test_an_older_programme_keeps_its_spoken_questions_and_answers() -> None:
+    study = render_study(_asked())
+    assert "**Q.** What did they report for TP five three? Take a few seconds." in study
+    assert "**A.** Here's the answer about TP five three. It fell by five percent." in study
 
 
 def test_the_manifest_is_the_audit_trail(interphase_script: Script) -> None:
